@@ -17,9 +17,9 @@ beforeAll(() => {
   box.write(repo, 'src/late.go', 'package main\n');
   box.run(repo, 'stop');
 });
-afterAll(() => {
+afterAll(async () => {
   box.run(repo, 'stop', '--all');
-  box.cleanup();
+  await box.cleanup();
 });
 
 describe('mcp', () => {

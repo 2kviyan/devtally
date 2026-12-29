@@ -31,9 +31,9 @@ beforeAll(() => {
   box.write(repo, 'src/index.ts', 'export {};\n');
   box.commit(repo, 'Initial commit', Date.now() - 1000);
 });
-afterAll(() => {
+afterAll(async () => {
   box.run(repo, 'stop', '--all');
-  box.cleanup();
+  await box.cleanup();
 });
 
 describe('cli', () => {

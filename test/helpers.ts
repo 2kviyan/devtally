@@ -47,9 +47,16 @@ export function sandbox() {
     if (r.code !== 0) throw new Error(`devtally ${args.join(' ')} failed: ${r.stderr}`);
     return JSON.parse(r.stdout);
   };
-  const cleanup = () => {
-    // Retries: a watcher may still be closing its files on Windows.
-    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  /** Retries, because Windows keeps the directory locked until a stopping watcher has exited. */
+  const cleanup = async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return rmSync(root, { recursive: true, force: true });
+      } catch (e) {
+        if (attempt === 75) throw e;
+        await sleep(200);
+      }
+    }
   };
   return { root, home, env, dir, write, git, commit, run, json, cleanup };
 }

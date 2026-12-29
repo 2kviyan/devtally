@@ -24,9 +24,9 @@ beforeEach(() => {
   useSandboxEnv(box);
   db = openDb();
 });
-afterEach(() => {
+afterEach(async () => {
   db.close();
-  box.cleanup();
+  await box.cleanup();
 });
 
 /** Inserts a session with a file change every ten minutes. */
