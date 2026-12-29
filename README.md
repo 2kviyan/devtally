@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/2kviyan/devtally/main/assets/logo.svg" width="128" alt="DevTally logo">
+</p>
+
 # DevTally
 
 DevTally is a local-first coding activity tracker for the terminal and AI coding agents. It records coding sessions, works out active time per project and language, reads your git history, and makes all of it available through a CLI and an MCP server.

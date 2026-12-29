@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="DevTally logo">
+  <rect width="256" height="256" rx="56" fill="#12211c"/>
+  <g stroke-width="20" stroke-linecap="round" fill="none">
+    <path stroke="#e9f5ee" d="M68 130v62M108 108v84M148 86v106M188 64v128"/>
+    <path stroke="#12211c" stroke-width="38" d="M42 176 214 92"/>
+    <path stroke="#3ddc84" d="M42 176 214 92"/>
+  </g>
+</svg>
