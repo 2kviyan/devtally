@@ -9,7 +9,7 @@ import { commits, gitEmail, gitRoot } from './git.js';
 import { listProjects } from './projects.js';
 import { bar, bold, cyan, dim, green } from './render.js';
 import { dateKey, formatDuration, type Range } from './time.js';
-import { syncUsage, type Usage } from './usage.js';
+import { AGENTS, syncUsage, type Agent, type Usage } from './usage.js';
 
 const total = (u: Pick<Usage, 'input' | 'cache_read' | 'cache_write' | 'output'>) =>
   u.input + u.cache_read + u.cache_write + u.output;
@@ -67,25 +67,66 @@ export function defaultYear(now = Date.now()): number {
 
 export type Wrapped = ReturnType<typeof buildWrapped>;
 
-export function buildWrapped(db: Db, year: number, now = Date.now()) {
-  const range: Range = {
-    from: new Date(year, 0, 1).getTime(),
-    to: new Date(year + 1, 0, 1).getTime(),
-    label: String(year),
-  };
+const yearRange = (year: number): Range => ({
+  from: new Date(year, 0, 1).getTime(),
+  to: new Date(year + 1, 0, 1).getTime(),
+  label: String(year),
+});
+
+/** Everything the Wrappeds of one year share. Reading git is slow, so it happens once. */
+function readYear(db: Db, range: Range) {
   syncUsage(db);
   const usage = all<Usage>(db, 'SELECT * FROM token_usage WHERE at >= ? AND at < ? ORDER BY at', range.from, range.to);
 
   // Look at git in registered projects and wherever an agent worked, so no setup is needed.
-  const roots = new Set<string>();
+  const roots = new Map<string, string | null>();
   for (const path of [...listProjects(db).map((p) => p.path), ...usage.map((u) => u.project)]) {
-    if (path && !roots.has(path) && statSync(path, { throwIfNoEntry: false })?.isDirectory()) roots.add(path);
+    if (!path || roots.has(path)) continue;
+    const root = statSync(path, { throwIfNoEntry: false })?.isDirectory() ? gitRoot(path) : null;
+    roots.set(path, root && resolve(root));
   }
-  const repos = new Set([...roots].map((r) => gitRoot(r)).filter((r) => r !== null).map((r) => resolve(r)));
-  const history = mergeCommits([...repos].map((path) => ({ commits: commits(path, range, gitEmail(path)) })));
+  const repos = [...new Set(roots.values())].filter((r) => r !== null)
+    .map((path) => ({ path, commits: commits(path, range, gitEmail(path)) }));
+
+  // Which agents were used on each day, and in each repository on each day.
+  const users = new Map<string, Set<Agent>>();
+  const add = (key: string, by: Agent) => users.set(key, (users.get(key) ?? new Set()).add(by));
+  for (const u of usage) {
+    const root = u.project && roots.get(u.project);
+    add(dateKey(u.at), u.agent);
+    if (root) add(`${dateKey(u.at)} ${root}`, u.agent);
+  }
+  return { usage, repos, users };
+}
+
+/**
+ * One Wrapped per agent, because their numbers are never added together. Without `only`,
+ * every agent used that year gets one; without any agent, there is one from git alone.
+ */
+export function buildAll(db: Db, year: number, only?: Agent, now = Date.now()): Wrapped[] {
+  const shared = readYear(db, yearRange(year));
+  const used = AGENTS.filter((agent) => shared.usage.some((u) => u.agent === agent));
+  const agents = only ? [only] : used.length ? used : [null];
+  return agents.map((agent) => buildWrapped(db, year, agent, now, shared));
+}
+
+/** The year with one agent, or from git and tracked time when `agent` is null. */
+export function buildWrapped(db: Db, year: number, agent: Agent | null, now = Date.now(), shared = readYear(db, yearRange(year))) {
+  const range = yearRange(year);
+  const usage = shared.usage.filter((u) => u.agent === agent);
+
+  // Git does not say which agent helped. A commit counts for the agents used in its repository
+  // that day or, when none was, for the only agent used that day.
+  const helped = (repo: string, at: number): boolean => {
+    if (!agent) return true;
+    const here = shared.users.get(`${dateKey(at)} ${repo}`);
+    const anywhere = shared.users.get(dateKey(at));
+    return here ? here.has(agent) : anywhere?.size === 1 && anywhere.has(agent);
+  };
+  const history = mergeCommits(shared.repos.map((r) => ({ commits: r.commits?.filter((c) => helped(r.path, c.at)) ?? null })));
   const files = history.flatMap((c) => c.files);
 
-  const tracked = codingStats(db, range, { now });
+  const tracked = agent ? { daily: [], active_seconds: 0 } : codingStats(db, range, { now });
   const events = usage.length ? usage.map((u) => u.at) : history.map((c) => c.at);
   const hours = Array<number>(24).fill(0);
   let weekend = 0;
@@ -110,6 +151,7 @@ export function buildWrapped(db: Db, year: number, now = Date.now()) {
   const first = [...activeDays].sort()[0] ?? null;
 
   return {
+    agent,
     year,
     /** First day with data. Agents delete old logs, so this can be later than your first use. */
     since: first,
@@ -120,7 +162,6 @@ export function buildWrapped(db: Db, year: number, now = Date.now()) {
       cached_percent: percent(tokens.cache_read, grandTotal),
       responses: usage.length,
     },
-    agents: ranking(usage, (u) => u.agent),
     models: ranking(usage, (u) => modelName(u.model)),
     projects: ranking(usage, (u) => u.project && basename(u.project.replaceAll('\\', '/'))),
     busiest_day: perDay[0]
@@ -155,7 +196,7 @@ export function compact(n: number): string {
 }
 
 export function renderWrapped(w: Wrapped): string {
-  const out = [bold(green(`Your ${w.year} in code`)), dim(`Counting since ${w.since}`), ''];
+  const out = [bold(green(`Your ${w.year} ${w.agent ? `with ${w.agent}` : 'in code'}`)), dim(`Counting since ${w.since}`), ''];
   const row = (label: string, value: string, note = '') => out.push(`  ${label.padEnd(15)} ${bold(value)}${note && `  ${dim(note)}`}`);
   if (w.tokens.total) {
     row('Tokens', compact(w.tokens.total), `${compact(w.tokens.output)} written by AI, ${w.tokens.cached_percent}% read from cache`);
@@ -166,7 +207,7 @@ export function renderWrapped(w: Wrapped): string {
     row('Busiest day', date, tokens === null ? `${n} commits` : `${compact(tokens)} tokens`);
   }
   row('Active days', String(w.active_days), `longest streak ${w.longest_streak_days}`);
-  if (w.commits) row('Commits', String(w.commits), `+${compact(w.lines_added)} / -${compact(w.lines_deleted)} lines`);
+  if (w.commits) row('Commits', String(w.commits), `+${compact(w.lines_added)} / -${compact(w.lines_deleted)} lines${w.agent ? `, on days you used ${w.agent}` : ''}`);
   if (w.languages[0]) row('Top language', w.languages[0].name);
   if (w.projects[0]) row('Top project', w.projects[0].name);
   if (w.tracked_seconds) row('Tracked time', formatDuration(w.tracked_seconds));
@@ -178,8 +219,11 @@ export function renderWrapped(w: Wrapped): string {
   return out.join('\n');
 }
 
+/** "claude" or "codex", as used in options and file names. */
+export const slug = (agent: Agent): string => (agent === 'Codex' ? 'codex' : 'claude');
+
 /** Writes the self-contained story page and returns its path. */
-export function writePage(w: Wrapped, output = join(dataDir(), `wrapped-${w.year}.html`)): string {
+export function writePage(w: Wrapped, output = join(dataDir(), `wrapped-${w.agent ? `${slug(w.agent)}-` : ''}${w.year}.html`)): string {
   const template = readFileSync(new URL('../assets/wrapped.html', import.meta.url), 'utf8');
   // Escape "<" so that no project name can end the script element.
   const data = JSON.stringify(w).replaceAll('<', '\\u003c');

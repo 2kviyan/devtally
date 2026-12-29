@@ -1,10 +1,11 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { all, openDb, type Db } from '../src/db.js';
 import { parseDate } from '../src/time.js';
-import { parseClaude, parseCodex, syncUsage, type Usage } from '../src/usage.js';
-import { buildWrapped, compact, defaultYear, modelName, personality, renderWrapped, writePage } from '../src/wrapped.js';
+import { callingAgent, parseClaude, parseCodex, syncUsage, type Usage } from '../src/usage.js';
+import { buildAll, buildWrapped, compact, defaultYear, modelName, personality, renderWrapped, writePage } from '../src/wrapped.js';
 import { sandbox, useSandboxEnv } from './helpers.js';
 
 const HOUR = 3_600_000;
@@ -98,7 +99,7 @@ describe('wrapped', () => {
     box.write(box.root, 'claude/projects/p/s/subagents/resumed.jsonl', [...lines, claude('b', iso('2026-03-11', 9), 1)].join('\n'));
     syncUsage(db);
     rmSync(join(box.root, 'claude'), { recursive: true });
-    const w = buildWrapped(db, 2026, NOW);
+    const w = buildWrapped(db, 2026, 'Claude Code', NOW);
     expect(w.tokens).toEqual({
       total: 2 * 1110 + 41, input: 20, cache_read: 2000, cache_write: 200, output: 41, cached_percent: 88.5, responses: 2,
     });
@@ -112,39 +113,66 @@ describe('wrapped', () => {
     expect(all<Usage>(db, 'SELECT * FROM token_usage')).toHaveLength(2);
   });
 
-  it('combines agents and git without any setup', () => {
+  it('gives each agent its own Wrapped, with git and without any setup', () => {
     const repo = box.dir('my-app');
     box.git(repo, 'init', '-q');
     box.write(repo, 'src/a.ts', '1\n2\n');
     box.write(repo, 'README.md', '1\n2\n3\n4\n5\n');
-    box.commit(repo, 'Work', parseDate('2026-03-12') + 9 * HOUR);
+    box.commit(repo, 'With Claude', parseDate('2026-03-11') + 9 * HOUR);
+    box.write(repo, 'src/b.py', '1\n');
+    box.commit(repo, 'With Codex', parseDate('2026-03-12') + 9 * HOUR);
+    box.commit(repo, 'From another folder', parseDate('2026-03-10') + 9 * HOUR);
+    box.commit(repo, 'By hand', parseDate('2026-03-20') + 9 * HOUR);
     box.write(box.root, 'claude/projects/p/one.jsonl', [
-      claude('a', iso('2026-03-10', 23), 5, { cwd: join(repo, 'src') }),
+      claude('a', iso('2026-03-10', 23), 5, { cwd: '/elsewhere' }),
       claude('b', iso('2026-03-11', 23), 900, { cwd: repo }),
       claude('old', iso('2025-12-31', 23), 5, { cwd: repo }),
     ].join('\n'));
-    box.write(box.root, 'codex/sessions/2026/03/10/r.jsonl', [
-      codex('session_meta', { id: 's', cwd: repo }), codex('turn_context', { model: 'gpt-6-luna' }), tokenCount(10, codexUsage(10, 0, 1)),
+    box.write(box.root, 'codex/sessions/2026/03/12/r.jsonl', [
+      codex('session_meta', { id: 's', cwd: repo }), codex('turn_context', { model: 'gpt-6-luna' }),
+      codex('token_usage_record', { response_id: 'r', usage: codexUsage(10, 0, 1) }, iso('2026-03-12', 10)),
     ].join('\n'));
-    const w = buildWrapped(db, 2026, NOW);
-    expect(w).toMatchObject({
-      since: '2026-03-10', active_days: 3, longest_streak_days: 3, commits: 1, lines_added: 7,
-      languages: [{ name: 'TypeScript', lines_added: 2 }],
-      busiest_day: { date: '2026-03-11' }, personality: { title: 'Night Owl' }, tokens: { responses: 3 },
+    const [a, b, ...rest] = buildAll(db, 2026, undefined, NOW);
+    expect(rest).toEqual([]);
+    expect(a).toMatchObject({
+      agent: 'Claude Code', since: '2026-03-10', active_days: 2, longest_streak_days: 2, commits: 2, lines_added: 7,
+      languages: [{ name: 'TypeScript', lines_added: 2 }], models: [{ name: 'Claude Opus 5.6', percent: 100 }],
+      busiest_day: { date: '2026-03-11' }, personality: { title: 'Night Owl' }, tokens: { responses: 2, total: 2 * 1110 + 905 },
+      days: [{ date: '2026-03-10', commits: 1 }, { date: '2026-03-11', commits: 1 }],
     });
-    expect(w.days).toMatchObject([
-      { date: '2026-03-10', commits: 0 }, { date: '2026-03-11', commits: 0 }, { date: '2026-03-12', tokens: 0, commits: 1 },
+    expect(b).toMatchObject({
+      agent: 'Codex', since: '2026-03-12', active_days: 1, commits: 1, lines_added: 1,
+      languages: [{ name: 'Python' }], models: [{ name: 'GPT-6 Luna', percent: 100 }], projects: [{ name: 'my-app' }],
+      personality: { title: 'Morning Sprinter' }, tokens: { responses: 1, total: 11 }, days: [{ date: '2026-03-12', tokens: 11, commits: 1 }],
+    });
+    expect(renderWrapped(b!)).toContain('Your 2026 with Codex');
+    expect([a!, b!].map((w) => writePage(w))).toEqual([join(box.home, 'wrapped-claude-2026.html'), join(box.home, 'wrapped-codex-2026.html')]);
+    expect(buildAll(db, 2026, 'Codex', NOW)).toEqual([b]);
+    expect(buildAll(db, 2025, undefined, NOW)).toMatchObject([{ agent: 'Claude Code', active_days: 1, tokens: { responses: 1 } }]);
+  });
+
+  it('reads the logs that Codex has compressed, and counts them once', () => {
+    const log = [codex('session_meta', { id: 's', cwd: '/work/app' }), codex('token_usage_record', { response_id: 'r', model: 'gpt-6-luna', usage: codexUsage(100, 80, 7) })].join('\n');
+    const file = 'codex/sessions/2026/03/10/rollout.jsonl';
+    box.write(box.root, file, log);
+    syncUsage(db);
+    rmSync(join(box.root, file));
+    writeFileSync(join(box.root, `${file}.zst`), zstdCompressSync(log));
+    writeFileSync(join(box.root, 'codex/sessions/2026/03/10/partial.jsonl.zst'), zstdCompressSync(log).subarray(0, 20));
+    expect(buildWrapped(db, 2026, 'Codex', NOW).tokens).toMatchObject({ total: 107, responses: 1 });
+    db.exec('DELETE FROM token_usage; DELETE FROM usage_files');
+    expect(buildWrapped(db, 2026, 'Codex', NOW).tokens).toMatchObject({ total: 107, responses: 1 });
+  });
+
+  it('recognizes the agent that runs the command', () => {
+    expect([{ CLAUDECODE: '1' }, { CODEX_THREAD_ID: 'x' }, { CLAUDECODE: '1', CODEX_CI: '1' }, {}].map((env) => callingAgent(env))).toEqual([
+      'Claude Code', 'Codex', null, null,
     ]);
-    expect(w.days.reduce((n, d) => n + d.tokens, 0)).toBe(w.tokens.total);
-    expect(w.agents.map((a) => a.name)).toEqual(['Claude Code', 'Codex']);
-    expect(w.projects.map((p) => p.name)).toEqual(['my-app']);
-    expect(renderWrapped(w)).toContain('Claude Opus 5.6');
-    expect(buildWrapped(db, 2025, NOW)).toMatchObject({ active_days: 1, tokens: { responses: 1 } });
   });
 
   it('writes a page that cannot be broken by a project name, and stores no conversation', () => {
     box.write(box.root, 'claude/projects/p/one.jsonl', claude('a', iso('2026-03-10', 9), 5, { cwd: '/work/$&<script>' }));
-    const html = readFileSync(writePage(buildWrapped(db, 2026, NOW)), 'utf8');
+    const html = readFileSync(writePage(buildWrapped(db, 2026, 'Claude Code', NOW)), 'utf8');
     const data = /const W = (.*);/.exec(html)![1]!;
     expect(data).not.toContain('<');
     expect(JSON.parse(data).projects[0].name).toBe('$&<script>');
@@ -154,6 +182,6 @@ describe('wrapped', () => {
   });
 
   it('handles a year without data', () => {
-    expect(buildWrapped(db, 2026, NOW)).toMatchObject({ has_data: false, since: null, busiest_day: null, personality: null });
+    expect(buildAll(db, 2026, undefined, NOW)).toMatchObject([{ agent: null, has_data: false, since: null, busiest_day: null, personality: null }]);
   });
 });

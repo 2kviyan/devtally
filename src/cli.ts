@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
+import { join, parse } from 'node:path';
 import { Command, InvalidArgumentError, Option } from 'commander';
 import { buildReport, codingStats, describeSession, type ReportKind } from './analytics.js';
-import { loadConfig, dataDir, PACKAGE_NAME, VERSION } from './config.js';
+import { loadConfig, dataDir, INSTALL_SPEC, VERSION } from './config.js';
 import { openDb, type Db, type Project } from './db.js';
 import { UserError } from './errors.js';
 import { DATASETS, exportCsv, exportJson, type Dataset } from './export.js';
@@ -12,7 +13,8 @@ import { isGitProject, languageComposition, takeSnapshot } from './scan.js';
 import { openSession, openSessions, stopSession } from './sessions.js';
 import { formatDuration, formatTime, parseDate, PERIODS, resolveRange } from './time.js';
 import { beginTracking, trackingStatus } from './tracking.js';
-import { buildWrapped, defaultYear, openInBrowser, renderWrapped, writePage } from './wrapped.js';
+import { agentsUsed, callingAgent } from './usage.js';
+import { buildAll, defaultYear, openInBrowser, renderWrapped, slug, writePage } from './wrapped.js';
 
 const print = (text: string): void => void process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
 const printJson = (data: unknown): void => print(JSON.stringify(data, null, 2));
@@ -80,20 +82,32 @@ program
     if (!Number.isInteger(year) || year < 2000 || year > 2200) throw new InvalidArgumentError('Expected a year such as 2026.');
     return year;
   }))
+  .addOption(new Option('-a, --agent <agent>', 'whose Wrapped to show (default: the agent running this command, or each one)').choices(['claude', 'codex', 'all']))
   .option('-o, --output <file>', 'where to write the page')
   .option('--no-open', 'do not open the page in your browser')
   .option('--json', 'print JSON and do not write a page')
   .action(
-    withDb((db, opts: { year?: number; output?: string; open: boolean; json?: boolean }) => {
+    withDb((db, opts: { year?: number; agent?: 'claude' | 'codex' | 'all'; output?: string; open: boolean; json?: boolean }) => {
       if (process.stderr.isTTY) console.error(dim('Reading Claude Code, Codex and git history...'));
-      const wrapped = buildWrapped(db, opts.year ?? defaultYear());
-      if (opts.json) return printJson(wrapped);
-      if (!wrapped.has_data) {
-        return print(`Nothing to show for ${wrapped.year}: no Claude Code or Codex logs, commits or sessions found.`);
+      const year = opts.year ?? defaultYear();
+      const agent = opts.agent ? ({ claude: 'Claude Code', codex: 'Codex', all: null } as const)[opts.agent] : callingAgent();
+      const wrapped = buildAll(db, year, agent ?? undefined);
+      if (opts.json) return printJson({ year, wrapped });
+      for (const w of wrapped) {
+        if (!w.has_data) {
+          print(`Nothing to show for ${year}: no ${w.agent ? `${w.agent} logs` : 'Claude Code or Codex logs, commits or sessions'} found.`);
+          continue;
+        }
+        const file = opts.output && parse(opts.output);
+        const output = file && wrapped.length > 1 ? join(file.dir, `${file.name}-${slug(w.agent!)}${file.ext}`) : opts.output;
+        const page = writePage(w, output);
+        print(`${renderWrapped(w)}\n\n${bold('Share it:')} ${page}\n`);
+        if (opts.open && process.stdout.isTTY && !process.env.CI && !process.env.SSH_CONNECTION) openInBrowser(page);
       }
-      const page = writePage(wrapped, opts.output);
-      print(`${renderWrapped(wrapped)}\n\n${bold('Share it:')} ${page}`);
-      if (opts.open && process.stdout.isTTY && !process.env.CI && !process.env.SSH_CONNECTION) openInBrowser(page);
+      if (agent) {
+        const others = agentsUsed(db, new Date(year, 0, 1).getTime(), new Date(year + 1, 0, 1).getTime()).filter((a) => a !== agent);
+        for (const other of others) print(dim(`You also have a ${other} Wrapped: devtally --agent ${slug(other)}`));
+      }
     }),
   );
 
@@ -320,7 +334,7 @@ program
   .option('--read-only', 'leave out the tools that start and stop sessions')
   .addOption(new Option('--print-config <agent>', 'print setup instructions and exit').choices(['claude', 'codex', 'json']))
   .action(async (opts: { readOnly?: boolean; printConfig?: 'claude' | 'codex' | 'json' }) => {
-    const args = ['-y', PACKAGE_NAME, 'mcp'];
+    const args = ['-y', '--allow-git=all', INSTALL_SPEC, 'mcp'];
     if (opts.printConfig === 'claude') {
       return print(`claude mcp add --scope user devtally -- npx ${args.join(' ')}`);
     }

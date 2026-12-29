@@ -2,7 +2,7 @@
 
 ## Development
 
-Requires Node.js 22.13 or later and git.
+Requires Node.js 22.15 or later and git.
 
 ```sh
 npm install

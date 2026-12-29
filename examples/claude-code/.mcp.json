@@ -2,7 +2,7 @@
   "mcpServers": {
     "devtally": {
       "command": "npx",
-      "args": ["-y", "devtally", "mcp"]
+      "args": ["-y", "--allow-git=all", "github:2kviyan/devtally", "mcp"]
     }
   }
 }

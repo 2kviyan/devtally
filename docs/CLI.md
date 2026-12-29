@@ -4,14 +4,15 @@ Run `devtally <command> --help` for a summary of any command. Commands exit with
 
 ## `devtally` or `devtally wrapped`
 
-Shows your year in code and opens a page with shareable cards. It reads Claude Code logs (`~/.claude`), Codex logs (`~/.codex`) and git history.
+Shows your year in code and opens a page with shareable cards, one page for each agent you used. It reads Claude Code logs (`~/.claude`), Codex logs (`~/.codex`) and git history.
 
 | Option | |
 | --- | --- |
 | `-y, --year <year>` | Year to show (default: this year, or last year in January) |
-| `-o, --output <file>` | Where to write the page (default: `~/.devtally/wrapped-<year>.html`) |
+| `-a, --agent <agent>` | `claude`, `codex` or `all`. Default: the agent running the command, or `all` in your own terminal |
+| `-o, --output <file>` | Where to write the page (default: `~/.devtally/wrapped-<agent>-<year>.html`). With several pages, the agent is added to the name |
 | `--no-open` | Do not open the browser |
-| `--json` | Print JSON and do not write a page |
+| `--json` | Print `{ year, wrapped: [...] }`, with one entry per agent, and do not write a page |
 
 The browser opens only from an interactive terminal.
 

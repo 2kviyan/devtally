@@ -4,7 +4,7 @@
 
 ## Setup
 
-Installing the command first (`npm install -g devtally`) is recommended: the server starts faster and works offline. To use `npx` instead, replace `devtally mcp` with `npx -y devtally mcp`.
+Installing the command first (`npm install -g --allow-git=all github:2kviyan/devtally`) is recommended: the server starts faster and works offline. To use `npx` instead, replace `devtally mcp` with `npx -y --allow-git=all github:2kviyan/devtally mcp`.
 
 ### Claude Code
 
@@ -48,7 +48,7 @@ Or edit `~/.codex/config.toml` ([example](../examples/codex/config.toml)):
 ```toml
 [mcp_servers.devtally]
 command = "npx"
-args = ["-y", "devtally", "mcp"]
+args = ["-y", "--allow-git=all", "github:2kviyan/devtally", "mcp"]
 startup_timeout_sec = 60
 ```
 
@@ -61,7 +61,7 @@ Most clients accept this format, also printed by `devtally mcp --print-config js
 ```json
 {
   "mcpServers": {
-    "devtally": { "command": "npx", "args": ["-y", "devtally", "mcp"] }
+    "devtally": { "command": "npx", "args": ["-y", "--allow-git=all", "github:2kviyan/devtally", "mcp"] }
   }
 }
 ```
@@ -82,7 +82,7 @@ Shared parameters, all optional:
 
 | Tool | Parameters | Default period |
 | --- | --- | --- |
-| `get_wrapped` | `year` | this year |
+| `get_wrapped` | `year`; `agent`: `claude`, `codex` or `all` (default: the agent asking) | this year |
 | `get_coding_stats` | shared | `week` |
 | `get_project_stats` | shared; `project` defaults to the current directory | `week` |
 | `get_language_breakdown` | shared | `month` |
@@ -93,7 +93,7 @@ Shared parameters, all optional:
 | `start_session` | `path`, `note` | |
 | `stop_session` | `path` | |
 
-`get_wrapped` answers "What's my AI wrapped?" with the year's token, model, streak, commit and language totals. It also writes the page of shareable cards and returns it as `link`, a `file://` address that opens on your own computer.
+`get_wrapped` answers "What's my AI wrapped?" with the year's token, model, streak, commit and language totals. Codex gets your Codex Wrapped and Claude gets your Claude Wrapped, as entries in `wrapped`; they are never added together. For each, it also writes the page of shareable cards and returns it as `link`, a `file://` address that opens on your own computer.
 
 `start_session` and `stop_session` change data. Run `devtally mcp --read-only` to leave them out; `get_wrapped` then writes no page.
 

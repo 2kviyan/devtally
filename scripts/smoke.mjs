@@ -18,7 +18,7 @@ const app = join(root, 'app');
 const env = { ...process.env, DEVTALLY_HOME: join(root, 'home'), npm_config_cache: join(root, 'cache'), NO_COLOR: '1', CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex') };
 // Settings of the npm process that may have started this script must not leak in.
 for (const key of Object.keys(env)) {
-  if ((/^npm_/i.test(key) && key !== 'npm_config_cache') || key === 'CLAUDE_PROJECT_DIR') delete env[key];
+  if ((/^npm_/i.test(key) && key !== 'npm_config_cache') || /^(CLAUDE_PROJECT_DIR|CLAUDECODE|CODEX_(THREAD_ID|SESSION_ID|CI|SANDBOX))$/.test(key)) delete env[key];
 }
 
 function sh(command, cwd = project) {
@@ -69,7 +69,7 @@ try {
   const response = { type: 'assistant', timestamp: new Date().toISOString(), cwd: project, message: { id: 'm', model: 'claude-opus-5-6', usage } };
   writeFileSync(join(root, 'claude', 'projects', 'log.jsonl'), JSON.stringify(response));
   const year = new Date().getFullYear();
-  check(json(`--json --year ${year}`).tokens.total === 3, 'wrapped');
+  check(json(`--json --year ${year}`).wrapped[0].tokens.total === 3, 'wrapped');
   check(readFileSync(sh(`${devtally} --no-open --year ${year}`).split('Share it: ')[1].trim(), 'utf8').includes('Opus 5.6'), 'wrapped page');
   check(json('init --json').languages[0].language === 'TypeScript', 'init');
   check(json('start --json').started, 'start');
@@ -80,7 +80,7 @@ try {
   check(sh(`${devtally} report daily`).startsWith('Daily report'), 'report');
   check(json('projects --json').projects.length === 1, 'projects');
   check(json('export').sessions.length === 1, 'export');
-  check(sh(`${devtally} mcp --print-config claude`).includes(name), 'mcp --print-config');
+  check(sh(`${devtally} mcp --print-config claude`).includes('github:2kviyan/devtally'), 'mcp --print-config');
   const client = join(app, 'node_modules', name, 'examples', 'mcp-client.mjs');
   check(JSON.parse(sh(`node "${client}" get_session_history`)).count === 1, 'mcp');
   console.log('\nSmoke test passed.');

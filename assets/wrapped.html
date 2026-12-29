@@ -58,6 +58,8 @@
 const W = /*DATA*/null;
 const INK = '#12211c', MINT = '#3ddc84', PAPER = '#e9f5ee', SUN = '#ffd23f', CORAL = '#ff7a5c', VIOLET = '#bba6ff', NIGHT = '#1c1440';
 const X = 90, WIDTH = 900;
+// Each agent has its own Wrapped, with its own accent.
+const AI = W.agent === 'Claude Code' ? 'Claude' : W.agent, ACCENT = { Claude: CORAL, Codex: VIOLET }[AI] ?? MINT;
 const $ = (id) => document.getElementById(id);
 const canvas = document.querySelector('canvas'), c = canvas.getContext('2d');
 const HEAVY = '"Segoe UI Black", "Arial Black", "Helvetica Neue", system-ui, sans-serif';
@@ -168,26 +170,26 @@ const intro = {
     fill(INK);
     const wobble = (i) => (T === Infinity ? 0 : Math.sin(T * 2 + i) * 6);
     for (let i = 0; i < 4; i++) mark(230 + wobble(i), 330, 620, i, PAPER, grow(i * 0.12, 0.6), 84);
-    if (this.ready || this.slash) mark(230, 330, 620, 4, MINT, this.ready ? Math.max(this.slash, ease((T - this.at) / 0.35)) : this.slash, 84);
-    else if (T > 1.2) mark(230, 330, 620, 4, MINT + '55', still ? 1 : ((T - 1.2) % 1.8) / 1.2 > 1 ? 1 : ((T - 1.2) % 1.8) / 1.2, 84);
+    if (this.ready || this.slash) mark(230, 330, 620, 4, ACCENT, this.ready ? Math.max(this.slash, ease((T - this.at) / 0.35)) : this.slash, 84);
+    else if (T > 1.2) mark(230, 330, 620, 4, ACCENT + '66', still ? 1 : ((T - 1.2) % 1.8) / 1.2 > 1 ? 1 : ((T - 1.2) % 1.8) / 1.2, 84);
     text('Your year', X, 1240, 170, { color: PAPER });
-    text('in code', X, 1410, 170, { color: PAPER });
-    text(W.year, X, 1590, 170, { color: MINT });
+    text(AI ? `with ${AI}` : 'in code', X, 1410, 170, { color: PAPER });
+    text(W.year, X, 1590, 170, { color: ACCENT });
     if (this.ready) sign(PAPER);
     else text('Swipe across the tally to open it', X, 1800, 50, { color: PAPER, font: BODY, weight: 700 });
   },
-  open() { this.at = T; burst(540, 640, [MINT, PAPER, SUN]); later(() => slides[current] === intro && show(1), 1000); },
+  open() { this.at = T; burst(540, 640, [ACCENT, PAPER, SUN]); later(() => slides[current] === intro && show(1), 1000); },
 };
 slides.push(intro);
 
 if (W.tokens.total) {
   const KINDS = [
-    ['All', W.tokens.total, `${plural(W.tokens.responses, 'response')} from your agents this year.`],
-    ['Re-read', W.tokens.cache_read, `${W.tokens.cached_percent}% was context your agents had seen before and re-read from cache.`],
+    ['All', W.tokens.total, `${plural(W.tokens.responses, 'response')} from ${AI} this year.`],
+    ['Re-read', W.tokens.cache_read, `${W.tokens.cached_percent}% was context ${AI} had seen before and re-read from cache.`],
     ['Read fresh', W.tokens.input + W.tokens.cache_write, 'Your prompts, files and command output, read for the first time.'],
-    ['AI wrote', W.tokens.output, (() => {
+    [`${AI} wrote`, W.tokens.output, (() => {
       const novels = Math.round(W.tokens.output / 120000);
-      return novels >= 2 ? `Everything the AI wrote for you, enough to fill about ${number(novels)} novels.` : 'Everything the AI wrote for you.';
+      return novels >= 2 ? `Everything ${AI} wrote for you, enough to fill about ${number(novels)} novels.` : `Everything ${AI} wrote for you.`;
     })()],
   ];
   const COLS = 25, ROWS = 16, COUNT = COLS * ROWS;
@@ -198,7 +200,7 @@ if (W.tokens.total) {
       const p = T === Infinity ? 1 : ease((T - this.since) / 0.9);
       const shown = this.from + (amount - this.from) * p;
       fill(MINT);
-      text(this.kind === 3 ? 'Your AI wrote' : this.kind ? name : 'You and your AI went through', X, 250, 60, { font: BODY, weight: 700 });
+      text(this.kind ? name : `You and ${AI} went through`, X, 250, 60, { font: BODY, weight: 700 });
       text(compact(shown), X, 530, 300, { quiet: true });
       spoken.push(compact(amount));
       text('tokens', X, 670, 130);
@@ -237,7 +239,7 @@ if (W.models.length) {
         sign(INK);
         return;
       }
-      text('Your top model', X, 300, 60, { font: BODY, weight: 700 });
+      text(`Your top ${AI} model`, X, 300, 60, { font: BODY, weight: 700 });
       text(top, X, 480, 150);
       ranked(W.models.slice(0, 5).map((m) => ({ name: m.name, amount: m.tokens, percent: m.percent })), 720, { color: INK, track: '#a28bee', value: (r) => `${r.percent}%` });
       if (this.guess) para(this.guess === top ? 'You guessed it.' : `You guessed ${this.guess}.`, X, 1660, 56);
@@ -256,7 +258,7 @@ if (W.active_days) {
     pick: null, bg: () => SUN,
     draw() {
       fill(SUN);
-      text('You showed up on', X, 250, 60, { font: BODY, weight: 700 });
+      text(AI ? `You used ${AI} on` : 'You showed up on', X, 250, 60, { font: BODY, weight: 700 });
       text(plural(days.length, 'day'), X, 430, 180);
       // One stroke per active day, in order.
       days.forEach((_, i) => {
@@ -296,7 +298,7 @@ if (W.active_days) {
 
 if (W.personality) {
   const max = Math.max(...W.hours), peak = W.hours.indexOf(max), CX = 540, CY = 900;
-  const unit = W.tokens.total ? 'AI response' : 'commit';
+  const unit = W.tokens.total ? 'response' : 'commit';
   slides.push({
     ready: false, hour: 12, guess: null, bg() { return sky(this.hour); }, label: 'Show me',
     draw() {
@@ -348,7 +350,7 @@ if (W.commits) slides.push({
   draw() {
     const t = grow(0.1, 1.4), net = Math.max(1, W.lines_added + W.lines_deleted);
     fill(CORAL);
-    text('You shipped', X, 270, 60, { font: BODY, weight: 700 });
+    text(AI ? `On days with ${AI}, you shipped` : 'You shipped', X, 270, 60, { font: BODY, weight: 700 });
     text(plural(W.commits, 'commit'), X, 450, 180);
     // The year as one long diff bar.
     stroke(X + 22, 545, X + WIDTH - 22, 545, 44, '#8f2413', t);
@@ -368,7 +370,7 @@ if (W.projects.length) slides.push({
   draw() {
     const name = (p, i) => (this.hidden ? `Project ${i + 1}` : p.name);
     fill(PAPER);
-    text('Your top project', X, 300, 60, { font: BODY, weight: 700 });
+    text(`Your top ${AI} project`, X, 300, 60, { font: BODY, weight: 700 });
     text(name(W.projects[0], 0), X, 480, 150);
     ranked(W.projects.slice(0, 5).map((p, i) => ({ name: name(p, i), amount: p.tokens })), 720, { color: MINT, track: '#cfe3d8', value: (r) => `${compact(r.amount)} tokens` });
     sign(INK);
@@ -385,12 +387,12 @@ const LOOKS = [
   { name: 'Coral', bg: CORAL, fg: INK, hi: INK, dim: '#4a1a0e' },
 ];
 slides.push({
-  look: 0, shiny: true, bg() { return LOOKS[this.look].bg; },
+  look: { Claude: 4, Codex: 2 }[AI] ?? 0, shiny: true, bg() { return LOOKS[this.look].bg; },
   draw() {
     const { bg, fg, hi, dim } = LOOKS[this.look];
     fill(bg);
     for (let i = 0; i < 5; i++) mark(X + 20, 170, 150, i, i === 4 ? hi : fg, clamp(T * 5 - i), 21);
-    text(`My ${W.year} in code`, X + 240, 280, 90, { color: fg, max: WIDTH - 240 });
+    text(`My ${W.year} ${AI ? `with ${AI}` : 'in code'}`, X + 240, 280, 90, { color: fg, max: WIDTH - 240 });
     const big = W.tokens.total ? [W.tokens.total, 'tokens'] : [W.commits || W.active_days, W.commits ? 'commits' : 'active days'];
     text(compact(big[0] * grow(0.1)), X, 690, 310, { color: hi, quiet: true });
     spoken.push(compact(big[0]));
@@ -627,7 +629,7 @@ save.onclick = () => {
   canvas.toBlob((blob) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `devtally-${W.year}-${current + 1}.png`;
+    a.download = `devtally-${AI ? `${AI.toLowerCase()}-` : ''}${W.year}-${current + 1}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });

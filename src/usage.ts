@@ -1,15 +1,19 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { get, transaction, type Db } from './db.js';
+import { zstdDecompressSync } from 'node:zlib';
+import { all, get, transaction, type Db } from './db.js';
+
+export const AGENTS = ['Claude Code', 'Codex'] as const;
+export type Agent = (typeof AGENTS)[number];
 
 /** Token counts of one model response. The four kinds do not overlap. */
 export interface Usage {
   /** Stable across repeated and copied log lines, so each response counts once. */
   id: string;
   at: number;
-  agent: 'Claude Code' | 'Codex';
+  agent: Agent;
   model: string;
   /** Project root, or null when the agent ran in the home directory. */
   project: string | null;
@@ -19,22 +23,33 @@ export interface Usage {
   output: number;
 }
 
-/** Yields complete lines without loading the file, since logs can be very large. */
-function* readLines(file: string): Generator<string> {
+const CHUNK = 4 * 1024 * 1024;
+
+/** Yields a log in pieces, since logs can be very large. Codex compresses its older ones. */
+function* readChunks(file: string): Generator<Buffer> {
+  if (file.endsWith('.zst')) {
+    const content = zstdDecompressSync(readFileSync(file));
+    for (let at = 0; at < content.length; at += CHUNK) yield content.subarray(at, at + CHUNK);
+    return;
+  }
   const fd = openSync(file, 'r');
   try {
-    const buffer = Buffer.allocUnsafe(4 * 1024 * 1024);
-    const decoder = new StringDecoder('utf8');
-    let rest = '';
-    for (let n; (n = readSync(fd, buffer, 0, buffer.length, null)) > 0; ) {
-      const lines = (rest + decoder.write(buffer.subarray(0, n))).split('\n');
-      rest = lines.pop()!;
-      yield* lines;
-    }
-    if (rest) yield rest;
+    const buffer = Buffer.allocUnsafe(CHUNK);
+    for (let n; (n = readSync(fd, buffer, 0, buffer.length, null)) > 0; ) yield buffer.subarray(0, n);
   } finally {
     closeSync(fd);
   }
+}
+
+function* readLines(file: string): Generator<string> {
+  const decoder = new StringDecoder('utf8');
+  let rest = '';
+  for (const chunk of readChunks(file)) {
+    const lines = (rest + decoder.write(chunk)).split('\n');
+    rest = lines.pop()!;
+    yield* lines;
+  }
+  if (rest) yield rest;
 }
 
 function parse(line: string): any {
@@ -153,7 +168,7 @@ function logFiles(): { file: string; parser: typeof parseClaude }[] {
   return sources.flatMap(({ dir, parser }) =>
     existsSync(dir)
       ? readdirSync(dir, { recursive: true, encoding: 'utf8' })
-          .filter((f) => f.endsWith('.jsonl'))
+          .filter((f) => /\.jsonl(\.zst)?$/.test(f))
           .map((f) => ({ file: join(dir, f), parser }))
       : [],
   );
@@ -184,8 +199,21 @@ export function syncUsage(db: Db): void {
         db.prepare('INSERT OR REPLACE INTO usage_files (path, size, mtime) VALUES (?, ?, ?)').run(file, size, mtime);
       });
     } catch (e) {
-      // The agent may delete or lock a log while we read it. The next sync tries again.
-      if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
+      // The agent may delete, lock or still be compressing a log while we read it. The next sync tries again.
+      if (!/^(ENOENT|EBUSY|EPERM|EACCES|Z_BUF_ERROR|ZSTD_.*)$/.test((e as NodeJS.ErrnoException).code ?? '')) throw e;
     }
   }
+}
+
+/** The agents with saved responses in a period. */
+export function agentsUsed(db: Db, from: number, to: number): Agent[] {
+  const rows = all<{ agent: Agent }>(db, 'SELECT DISTINCT agent FROM token_usage WHERE at >= ? AND at < ?', from, to);
+  return AGENTS.filter((agent) => rows.some((r) => r.agent === agent));
+}
+
+/** The agent running this command, from the variables it sets for its tools. */
+export function callingAgent(env: NodeJS.ProcessEnv = process.env): Agent | null {
+  const claude = !!env.CLAUDECODE;
+  const codex = !!(env.CODEX_THREAD_ID || env.CODEX_SESSION_ID || env.CODEX_CI || env.CODEX_SANDBOX);
+  return claude === codex ? null : claude ? 'Claude Code' : 'Codex';
 }

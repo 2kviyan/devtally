@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { dataDir } from './config.js';
+import { dataDir, notWritable } from './config.js';
+import { UserError } from './errors.js';
 const MIGRATIONS = [
     `
   CREATE TABLE projects (
@@ -73,12 +74,20 @@ function loadSqlite() {
 }
 export function openDb(file = join(dataDir(), 'devtally.db')) {
     const { DatabaseSync } = loadSqlite();
-    const db = new DatabaseSync(file);
-    // The CLI, watchers and MCP servers share this file, so wait for locks and use WAL.
-    db.exec('PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = ON;');
-    db.exec('PRAGMA journal_mode = WAL;');
-    migrate(db);
-    return db;
+    try {
+        const db = new DatabaseSync(file);
+        // The CLI, watchers and MCP servers share this file, so wait for locks and use WAL.
+        db.exec('PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = ON;');
+        db.exec('PRAGMA journal_mode = WAL;');
+        migrate(db);
+        return db;
+    }
+    catch (e) {
+        // SQLITE_READONLY and SQLITE_CANTOPEN, with their extended codes.
+        if ([8, 14].includes(e.errcode & 0xff))
+            throw new UserError(notWritable(file, e));
+        throw e;
+    }
 }
 function schemaVersion(db) {
     return db.prepare('PRAGMA user_version').get().user_version;

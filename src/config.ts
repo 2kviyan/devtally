@@ -3,10 +3,19 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { UserError } from './errors.js';
 
+/** Agents such as Codex run commands in a sandbox that may not write to the home directory. */
+export const notWritable = (path: string, e: unknown): string =>
+  `Cannot write to ${path}: ${(e as Error).message}. If an agent is running this in a sandbox, ` +
+  'approve running it outside the sandbox, or set DEVTALLY_HOME to a folder it may write to.';
+
 /** All DevTally state lives here: devtally.db and an optional config.json. */
 export function dataDir(): string {
   const dir = resolve(process.env.DEVTALLY_HOME || join(homedir(), '.devtally'));
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  } catch (e) {
+    throw new UserError(notWritable(dir, e));
+  }
   return dir;
 }
 
@@ -46,8 +55,8 @@ export function loadConfig(): Config {
 }
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-  name: string;
   version: string;
 };
-export const PACKAGE_NAME = pkg.name;
+/** What npx installs. Change it to the package name once DevTally is on npm. */
+export const INSTALL_SPEC = 'github:2kviyan/devtally';
 export const VERSION = pkg.version;

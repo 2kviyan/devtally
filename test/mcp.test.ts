@@ -24,8 +24,8 @@ afterAll(async () => {
 });
 
 describe('mcp', () => {
-  const connect = async (...args: string[]) => {
-    const client = new Client({ name: 'test-agent', version: '1.0.0' });
+  const connectAs = async (name: string, ...args: string[]) => {
+    const client = new Client({ name, version: '1.0.0' });
     await client.connect(
       new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp', ...args], cwd: repo, env: box.env as Record<string, string> }),
     );
@@ -35,6 +35,32 @@ describe('mcp', () => {
     'get_coding_stats', 'get_language_breakdown', 'get_productivity_trends', 'get_project_stats', 'get_session_history',
     'get_tracking_status', 'get_weekly_report', 'get_wrapped',
   ];
+
+  const connect = (...args: string[]) => connectAs('test-agent', ...args);
+
+  it('gives each agent its own Wrapped, and the other one only when asked', async () => {
+    const other = sandbox();
+    try {
+      const at = new Date().toISOString();
+      const usage = { input_tokens: 1, output_tokens: 2 };
+      other.write(other.root, 'claude/projects/p/a.jsonl', JSON.stringify({ type: 'assistant', timestamp: at, cwd: '/w', message: { id: 'm', model: 'claude-opus-5-6', usage } }));
+      other.write(other.root, 'codex/sessions/a.jsonl', JSON.stringify({ type: 'token_usage_record', timestamp: at, payload: { response_id: 'r', model: 'gpt-6-luna', usage: { input_tokens: 5, output_tokens: 5 } } }));
+      const ask = async (name: string, args = {}) => {
+        const client = new Client({ name, version: '1' });
+        await client.connect(new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp'], cwd: other.root, env: other.env as Record<string, string> }));
+        const r = await client.callTool({ name: 'get_wrapped', arguments: { year: new Date().getFullYear(), ...args } });
+        await client.close();
+        return (r.structuredContent as any).wrapped.map((w: any) => [w.agent, w.tokens.total]);
+      };
+      expect(await ask('codex-mcp-client')).toEqual([['Codex', 10]]);
+      expect(await ask('claude-code')).toEqual([['Claude Code', 3]]);
+      expect(await ask('claude-code', { agent: 'codex' })).toEqual([['Codex', 10]]);
+      expect(await ask('codex-mcp-client', { agent: 'all' })).toEqual([['Claude Code', 3], ['Codex', 10]]);
+      expect(await ask('some-editor')).toEqual([['Claude Code', 3], ['Codex', 10]]);
+    } finally {
+      await other.cleanup();
+    }
+  }, 30_000);
 
   it('returns real, structured data from every tool', async () => {
     const client = await connect();
@@ -52,8 +78,8 @@ describe('mcp', () => {
       expect(await call('get_project_stats', { days: 2 })).toMatchObject({ project: { name: 'demo', path: repo }, sessions: 1 });
       const { languages } = await call('get_language_breakdown', { days: 2 });
       expect(languages.map((l: any) => l.language)).toEqual(expect.arrayContaining(['TypeScript', 'Python', 'Go']));
-      const wrapped = await call('get_wrapped', { year: new Date().getFullYear() });
-      expect(wrapped).toMatchObject({ has_data: true, commits: 1 });
+      const { wrapped: [wrapped] } = await call('get_wrapped', { year: new Date().getFullYear() });
+      expect(wrapped).toMatchObject({ agent: null, has_data: true, commits: 1 });
       expect(existsSync(new URL(wrapped.link))).toBe(true);
       expect(wrapped).not.toHaveProperty('days');
       expect(await call('get_weekly_report', { weeks_ago: 0 })).toMatchObject({ kind: 'weekly', partial: true });

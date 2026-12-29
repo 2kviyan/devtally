@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { dataDir } from './config.js';
+import { dataDir, notWritable } from './config.js';
+import { UserError } from './errors.js';
 
 export type Db = DatabaseSync;
 
@@ -113,12 +114,18 @@ function loadSqlite(): typeof import('node:sqlite') {
 
 export function openDb(file = join(dataDir(), 'devtally.db')): Db {
   const { DatabaseSync } = loadSqlite();
-  const db = new DatabaseSync(file);
-  // The CLI, watchers and MCP servers share this file, so wait for locks and use WAL.
-  db.exec('PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA journal_mode = WAL;');
-  migrate(db);
-  return db;
+  try {
+    const db = new DatabaseSync(file);
+    // The CLI, watchers and MCP servers share this file, so wait for locks and use WAL.
+    db.exec('PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = ON;');
+    db.exec('PRAGMA journal_mode = WAL;');
+    migrate(db);
+    return db;
+  } catch (e) {
+    // SQLITE_READONLY and SQLITE_CANTOPEN, with their extended codes.
+    if ([8, 14].includes((e as { errcode?: number }).errcode! & 0xff)) throw new UserError(notWritable(file, e));
+    throw e;
+  }
 }
 
 function schemaVersion(db: Db): number {

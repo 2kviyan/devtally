@@ -10,7 +10,8 @@ import { UserError } from './errors.js';
 import { ensureProject, findProjectAt, resolveProject } from './projects.js';
 import { beginTracking, trackingStatus } from './tracking.js';
 import { stopSession } from './sessions.js';
-import { buildWrapped, defaultYear, writePage } from './wrapped.js';
+import { callingAgent, type Agent } from './usage.js';
+import { buildAll, defaultYear, writePage } from './wrapped.js';
 import { PERIODS, resolveRange, startOfDay } from './time.js';
 
 const project = z.string().optional().describe('Project name, id or absolute path. Omit for all projects.');
@@ -53,20 +54,30 @@ export function createServer(db: Db, opts: { readOnly?: boolean } = {}): McpServ
     {
       title: 'Year in code',
       description:
-        "The user's AI wrapped or year in code: tokens used in Claude Code and Codex, top models, busiest day, streaks, commits and languages. " +
-        'Use it when they ask for their wrapped, AI wrapped, year in review or yearly token usage.' +
-        (opts.readOnly ? '' : ' Always give the user the returned "link" as a clickable link: it opens their shareable cards.'),
+        "The user's AI wrapped or year in code: tokens, top models, busiest day, streaks, commits and languages. " +
+        'Use it when they ask for their wrapped, AI wrapped, year in review or yearly token usage. ' +
+        'Claude Code and Codex each have their own Wrapped. Never add them together. Without "agent", you get the one for the agent you are running in.' +
+        (opts.readOnly ? '' : ' Always give the user each returned "link" as a clickable link: it opens their shareable cards.'),
       inputSchema: {
         year: z.number().int().min(2000).max(2200).optional().describe('Default: this year, or last year in January.'),
+        agent: z.enum(['claude', 'codex', 'all']).optional().describe('Whose Wrapped to show. "all" returns one for each agent. Default: the agent asking.'),
       },
       annotations: { readOnlyHint: opts.readOnly ?? false, destructiveHint: false, openWorldHint: false },
     },
     (a) =>
       respond(() => {
-        const wrapped = buildWrapped(db, a.year ?? defaultYear());
-        // The page needs every day; an agent does not, and a full year of them is long.
-        const { days: _, ...summary } = wrapped;
-        return { link: opts.readOnly || !wrapped.has_data ? null : pathToFileURL(writePage(wrapped)).href, ...summary };
+        const client = server.server.getClientVersion()?.name ?? '';
+        const asking = /codex/i.test(client) ? 'Codex' : /claude/i.test(client) ? 'Claude Code' : callingAgent();
+        const agent: Agent | null = a.agent ? { claude: 'Claude Code' as const, codex: 'Codex' as const, all: null }[a.agent] : asking;
+        const year = a.year ?? defaultYear();
+        return {
+          year,
+          wrapped: buildAll(db, year, agent ?? undefined).map((w) => {
+            // The page needs every day; an agent does not, and a full year of them is long.
+            const { days: _, ...summary } = w;
+            return { link: opts.readOnly || !w.has_data ? null : pathToFileURL(writePage(w)).href, ...summary };
+          }),
+        };
       }),
   );
 

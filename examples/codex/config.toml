@@ -1,6 +1,6 @@
 # Add to ~/.codex/config.toml
 [mcp_servers.devtally]
 command = "npx"
-args = ["-y", "devtally", "mcp"]
+args = ["-y", "--allow-git=all", "github:2kviyan/devtally", "mcp"]
 # The first start downloads the package, which can take longer than the default 10 seconds.
 startup_timeout_sec = 60

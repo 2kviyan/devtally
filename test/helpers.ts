@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 export const CLI = resolve('dist/cli.js');
 export const EMAIL = 'dev@example.com';
 
+export const AGENT_ENV = ['CLAUDE_PROJECT_DIR', 'CLAUDECODE', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID', 'CODEX_CI', 'CODEX_SANDBOX'];
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A throwaway directory with an isolated DevTally home and git configuration. */
@@ -20,7 +22,8 @@ export function sandbox() {
     ...process.env, DEVTALLY_HOME: home, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: '1', NO_COLOR: '1',
     CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'),
   };
-  delete (env as NodeJS.ProcessEnv).CLAUDE_PROJECT_DIR; // set when the tests run inside Claude Code
+  // Set when the tests run inside an agent.
+  for (const key of AGENT_ENV) delete (env as NodeJS.ProcessEnv)[key];
 
   const dir = (name: string) => {
     const path = join(root, name);
@@ -64,6 +67,7 @@ export function sandbox() {
 
 /** Points in-process code at the sandbox. */
 export function useSandboxEnv(box: ReturnType<typeof sandbox>) {
+  for (const key of AGENT_ENV) delete process.env[key];
   for (const key of ['DEVTALLY_HOME', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NO_COLOR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME'] as const) {
     process.env[key] = box.env[key];
   }
