@@ -147,7 +147,7 @@ function loadCommits(projects: Project[], range: Range, allAuthors: boolean): Pr
 }
 
 /** Combines projects, counting a commit once when several projects share a repository. */
-function mergeCommits(perProject: ProjectCommits[]): Commit[] {
+export function mergeCommits(perProject: Pick<ProjectCommits, 'commits'>[]): Commit[] {
   const merged = new Map<string, Commit>();
   for (const { commits: list } of perProject) {
     for (const commit of list ?? []) {

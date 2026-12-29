@@ -33,6 +33,25 @@ const MIGRATIONS = [
     PRIMARY KEY (session_id, at, path)
   ) WITHOUT ROWID;
   `,
+    `
+  CREATE TABLE token_usage (
+    id TEXT PRIMARY KEY,
+    at INTEGER NOT NULL,
+    agent TEXT NOT NULL,
+    model TEXT NOT NULL,
+    project TEXT,
+    input INTEGER NOT NULL,
+    cache_read INTEGER NOT NULL,
+    cache_write INTEGER NOT NULL,
+    output INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX token_usage_by_time ON token_usage(at);
+  CREATE TABLE usage_files (
+    path TEXT PRIMARY KEY,
+    size INTEGER NOT NULL,
+    mtime INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 /**
  * node:sqlite needs no native build, but some Node versions print an

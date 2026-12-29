@@ -15,7 +15,7 @@ const { name, version } = JSON.parse(readFileSync(join(source, 'package.json'), 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'devtally-smoke-')));
 const project = join(root, 'project');
 const app = join(root, 'app');
-const env = { ...process.env, DEVTALLY_HOME: join(root, 'home'), npm_config_cache: join(root, 'cache'), NO_COLOR: '1' };
+const env = { ...process.env, DEVTALLY_HOME: join(root, 'home'), npm_config_cache: join(root, 'cache'), NO_COLOR: '1', CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex') };
 // Settings of the npm process that may have started this script must not leak in.
 for (const key of Object.keys(env)) {
   if ((/^npm_/i.test(key) && key !== 'npm_config_cache') || key === 'CLAUDE_PROJECT_DIR') delete env[key];
@@ -49,7 +49,7 @@ try {
   } else {
     const [packed] = Object.values(JSON.parse(sh(`npm pack --json --pack-destination "${root}"`, source)));
     const files = packed.files.map((f) => f.path);
-    check(files.includes('dist/cli.js') && files.includes('LICENSE'), 'tarball is missing files');
+    check(files.includes('dist/cli.js') && files.includes('assets/wrapped.html') && files.includes('LICENSE'), 'tarball is missing files');
     check(!files.some((f) => /^(src|test)\//.test(f)), 'tarball contains sources');
     // Relative, because npx on Windows cannot handle a path that contains spaces.
     spec = `../${packed.filename}`;
@@ -64,6 +64,13 @@ try {
   const devtally = `"${join(app, 'node_modules', '.bin', 'devtally')}"`;
   const json = (args) => JSON.parse(sh(`${devtally} ${args}`));
 
+  mkdirSync(join(root, 'claude', 'projects'), { recursive: true });
+  const usage = { input_tokens: 1, output_tokens: 2 };
+  const response = { type: 'assistant', timestamp: new Date().toISOString(), cwd: project, message: { id: 'm', model: 'claude-opus-5-6', usage } };
+  writeFileSync(join(root, 'claude', 'projects', 'log.jsonl'), JSON.stringify(response));
+  const year = new Date().getFullYear();
+  check(json(`--json --year ${year}`).tokens.total === 3, 'wrapped');
+  check(readFileSync(sh(`${devtally} --no-open --year ${year}`).split('Share it: ')[1].trim(), 'utf8').includes('Opus 5.6'), 'wrapped page');
   check(json('init --json').languages[0].language === 'TypeScript', 'init');
   check(json('start --json').started, 'start');
   writeFileSync(join(project, 'extra.py'), 'print(1)\n');

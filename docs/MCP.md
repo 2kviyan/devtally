@@ -32,6 +32,7 @@ Hooks can start and stop sessions together with Claude Code. Merge [this example
 ```
 
 - This needs the global install.
+- Each start also saves new token counts for your Wrapped, before Claude Code deletes old logs.
 - In the user settings file, it registers every directory you open Claude Code in, except your home directory.
 - A project has one session at a time. If two Claude Code windows share a project, closing one stops the session for both.
 - Claude Code gives `SessionEnd` hooks little time. If `stop` is cut off, the session ends itself later, and idle time is not counted.
@@ -81,6 +82,7 @@ Shared parameters, all optional:
 
 | Tool | Parameters | Default period |
 | --- | --- | --- |
+| `get_wrapped` | `year` | this year |
 | `get_coding_stats` | shared | `week` |
 | `get_project_stats` | shared; `project` defaults to the current directory | `week` |
 | `get_language_breakdown` | shared | `month` |
@@ -91,7 +93,9 @@ Shared parameters, all optional:
 | `start_session` | `path`, `note` | |
 | `stop_session` | `path` | |
 
-`start_session` and `stop_session` change data. Run `devtally mcp --read-only` to leave them out.
+`get_wrapped` answers "What's my AI wrapped?" with the year's token, model, streak, commit and language totals. It also writes the page of shareable cards and returns it as `link`, a `file://` address that opens on your own computer.
+
+`start_session` and `stop_session` change data. Run `devtally mcp --read-only` to leave them out; `get_wrapped` then writes no page.
 
 ### Sample: `get_language_breakdown`
 

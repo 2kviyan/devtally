@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { buildReport, codingStats, describeSession, productivityTrends, sessionHistory } from './analytics.js';
 import { loadConfig, VERSION } from './config.js';
@@ -7,6 +8,7 @@ import { UserError } from './errors.js';
 import { ensureProject, findProjectAt, resolveProject } from './projects.js';
 import { beginTracking, trackingStatus } from './tracking.js';
 import { stopSession } from './sessions.js';
+import { buildWrapped, defaultYear, writePage } from './wrapped.js';
 import { PERIODS, resolveRange, startOfDay } from './time.js';
 const project = z.string().optional().describe('Project name, id or absolute path. Omit for all projects.');
 const allAuthors = z.boolean().optional().describe("Count everyone's commits, not only the configured git user's.");
@@ -32,11 +34,24 @@ async function respond(fn) {
 }
 export function createServer(db, opts = {}) {
     const server = new McpServer({ name: 'devtally', version: VERSION }, {
-        instructions: 'DevTally reports local coding activity: time, sessions, languages and git history. Durations are in seconds. ' +
+        instructions: 'DevTally shows the user\'s "AI wrapped", their year in code and tokens (get_wrapped). It also reports local coding activity: time, sessions, languages and git history. Durations are in seconds. ' +
             'active_seconds is time with evidence of work; do not present it as a measure of performance.',
     });
     const find = (ref) => (ref ? resolveProject(db, ref) : undefined);
     const readOnly = { readOnlyHint: true, openWorldHint: false };
+    server.registerTool('get_wrapped', {
+        title: 'Year in code',
+        description: "The user's AI wrapped or year in code: tokens used in Claude Code and Codex, top models, busiest day, streaks, commits and languages. " +
+            'Use it when they ask for their wrapped, AI wrapped, year in review or yearly token usage.' +
+            (opts.readOnly ? '' : ' Always give the user the returned "link" as a clickable link: it opens their shareable cards.'),
+        inputSchema: {
+            year: z.number().int().min(2000).max(2200).optional().describe('Default: this year, or last year in January.'),
+        },
+        annotations: { readOnlyHint: opts.readOnly ?? false, destructiveHint: false, openWorldHint: false },
+    }, (a) => respond(() => {
+        const wrapped = buildWrapped(db, a.year ?? defaultYear());
+        return { link: opts.readOnly || !wrapped.has_data ? null : pathToFileURL(writePage(wrapped)).href, ...wrapped };
+    }));
     server.registerTool('get_coding_stats', {
         title: 'Coding stats',
         description: 'Overall coding activity for a period: active time, sessions, files changed, commits, languages, projects, and activity by day, hour and weekday.',

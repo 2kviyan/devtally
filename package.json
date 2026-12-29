@@ -1,12 +1,13 @@
 {
   "name": "devtally",
   "version": "0.1.0",
-  "description": "Local-first coding activity tracker: a CLI and MCP server for Claude Code, Codex and other AI agents. No account, no cloud, no source-code collection.",
+  "description": "Your year in code and AI tokens, as shareable cards. Reads Claude Code, Codex and git locally. CLI and MCP server.",
   "type": "module",
   "bin": {
     "devtally": "dist/cli.js"
   },
   "files": [
+    "assets",
     "dist",
     "docs",
     "examples"
@@ -26,7 +27,9 @@
     "mcp-server",
     "claude-code",
     "codex",
-    "time-tracking",
+    "wrapped",
+    "tokens",
+    "year-in-review",
     "productivity",
     "cli",
     "git",

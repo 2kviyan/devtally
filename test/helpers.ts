@@ -18,6 +18,7 @@ export function sandbox() {
   writeFileSync(join(home, 'config.json'), JSON.stringify({ scanIntervalSeconds: 1 }));
   const env = {
     ...process.env, DEVTALLY_HOME: home, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: '1', NO_COLOR: '1',
+    CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'),
   };
   delete (env as NodeJS.ProcessEnv).CLAUDE_PROJECT_DIR; // set when the tests run inside Claude Code
 
@@ -63,7 +64,7 @@ export function sandbox() {
 
 /** Points in-process code at the sandbox. */
 export function useSandboxEnv(box: ReturnType<typeof sandbox>) {
-  for (const key of ['DEVTALLY_HOME', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NO_COLOR'] as const) {
+  for (const key of ['DEVTALLY_HOME', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NO_COLOR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME'] as const) {
     process.env[key] = box.env[key];
   }
 }

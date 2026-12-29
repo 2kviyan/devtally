@@ -1,6 +1,7 @@
 import { get } from './db.js';
 import { diffSnapshots, isGitProject, modifiedSince, takeSnapshot } from './scan.js';
 import { endSession, getSession, recordActivity } from './sessions.js';
+import { syncUsage } from './usage.js';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * Runs in a detached process for the length of one session. Every few seconds it
@@ -13,6 +14,13 @@ export async function watchSession(db, sessionId, config) {
         return;
     const project = get(db, 'SELECT * FROM projects WHERE id = ?', session.project_id);
     db.prepare('UPDATE sessions SET watcher_pid = ? WHERE id = ?').run(process.pid, sessionId);
+    // Agents delete old logs, so save their token counts regularly.
+    try {
+        syncUsage(db);
+    }
+    catch {
+        // Must not stop tracking. "devtally wrapped" reports the problem.
+    }
     const isOpen = () => getSession(db, sessionId)?.ended_at === null;
     const useGit = isGitProject(project.path);
     const interval = config.scanIntervalSeconds * 1000;

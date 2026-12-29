@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -32,7 +33,7 @@ describe('mcp', () => {
   };
   const READ_TOOLS = [
     'get_coding_stats', 'get_language_breakdown', 'get_productivity_trends', 'get_project_stats', 'get_session_history',
-    'get_tracking_status', 'get_weekly_report',
+    'get_tracking_status', 'get_weekly_report', 'get_wrapped',
   ];
 
   it('returns real, structured data from every tool', async () => {
@@ -51,6 +52,9 @@ describe('mcp', () => {
       expect(await call('get_project_stats', { days: 2 })).toMatchObject({ project: { name: 'demo', path: repo }, sessions: 1 });
       const { languages } = await call('get_language_breakdown', { days: 2 });
       expect(languages.map((l: any) => l.language)).toEqual(expect.arrayContaining(['TypeScript', 'Python', 'Go']));
+      const wrapped = await call('get_wrapped', { year: new Date().getFullYear() });
+      expect(wrapped).toMatchObject({ has_data: true, commits: 1 });
+      expect(existsSync(new URL(wrapped.link))).toBe(true);
       expect(await call('get_weekly_report', { weeks_ago: 0 })).toMatchObject({ kind: 'weekly', partial: true });
       expect(await call('get_session_history')).toMatchObject({ count: 1, sessions: [{ project: 'demo', note: 'e2e' }] });
       expect((await call('get_productivity_trends', { days: 14 })).daily).toHaveLength(14);

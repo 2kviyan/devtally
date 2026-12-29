@@ -22,13 +22,15 @@ To try your build without touching your own data, set `DEVTALLY_HOME` to a tempo
 | `cli.ts` | Commands |
 | `mcp.ts` | MCP server and tools |
 | `tracking.ts`, `sessions.ts` | Starting and stopping sessions |
+| `wrapped.ts`, `assets/wrapped.html` | The year in code and its cards |
+| `usage.ts` | Token counts from agent logs |
 | `watcher.ts`, `scan.ts` | Background watcher and file metadata snapshots |
 | `analytics.ts` | All statistics, trends and reports |
 | `git.ts`, `languages.ts` | Git history and language detection |
 | `db.ts` | SQLite schema and migrations |
 | `render.ts`, `export.ts` | Text, Markdown, JSON and CSV output |
 
-Privacy rules for changes: never read file contents, never make network requests, and document every new kind of stored data in the README.
+Privacy rules for changes: never read source files, store nothing from agent logs except counts, times, models and folders, never make network requests, and document every new kind of stored data in the README.
 
 ## Releasing
 

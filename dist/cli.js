@@ -12,6 +12,7 @@ import { isGitProject, languageComposition, takeSnapshot } from './scan.js';
 import { openSession, openSessions, stopSession } from './sessions.js';
 import { formatDuration, formatTime, parseDate, PERIODS, resolveRange } from './time.js';
 import { beginTracking, trackingStatus } from './tracking.js';
+import { buildWrapped, defaultYear, openInBrowser, renderWrapped, writePage } from './wrapped.js';
 const print = (text) => void process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
 const printJson = (data) => print(JSON.stringify(data, null, 2));
 function positiveInt(text) {
@@ -55,10 +56,35 @@ function withRange(command, defaultPeriod) {
 const selected = (db, ref) => (ref ? resolveProject(db, ref) : undefined);
 const program = new Command()
     .name('devtally')
-    .description('Local-first coding activity tracker for the terminal and AI coding agents.')
+    .description('Your year in code and AI tokens. Run without a command to see your Wrapped.')
     .version(VERSION)
-    .showHelpAfterError('(run with --help for usage)')
-    .action(() => program.outputHelp());
+    .showHelpAfterError('(run with --help for usage)');
+program
+    .command('wrapped', { isDefault: true })
+    .description('show your year in code and open a page with shareable cards')
+    .addOption(new Option('-y, --year <year>', 'year to show (default: this year, or last year in January)').argParser((v) => {
+    const year = Number(v);
+    if (!Number.isInteger(year) || year < 2000 || year > 2200)
+        throw new InvalidArgumentError('Expected a year such as 2026.');
+    return year;
+}))
+    .option('-o, --output <file>', 'where to write the page')
+    .option('--no-open', 'do not open the page in your browser')
+    .option('--json', 'print JSON and do not write a page')
+    .action(withDb((db, opts) => {
+    if (process.stderr.isTTY)
+        console.error(dim('Reading Claude Code, Codex and git history...'));
+    const wrapped = buildWrapped(db, opts.year ?? defaultYear());
+    if (opts.json)
+        return printJson(wrapped);
+    if (!wrapped.has_data) {
+        return print(`Nothing to show for ${wrapped.year}: no Claude Code or Codex logs, commits or sessions found.`);
+    }
+    const page = writePage(wrapped, opts.output);
+    print(`${renderWrapped(wrapped)}\n\n${bold('Share it:')} ${page}`);
+    if (opts.open && process.stdout.isTTY && !process.env.CI && !process.env.SSH_CONNECTION)
+        openInBrowser(page);
+}));
 program
     .command('init')
     .description('register a project (default: the current git repository or directory)')

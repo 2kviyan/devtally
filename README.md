@@ -4,100 +4,31 @@
 
 # DevTally
 
-DevTally is a local-first coding activity tracker for the terminal and AI coding agents. It records coding sessions, works out active time per project and language, reads your git history, and makes all of it available through a CLI and an MCP server.
-
-- **Local only.** Everything is in one SQLite file on your computer. No account, no network requests, no telemetry.
-- **No source code, no keystrokes.** DevTally records file names and timestamps. It never opens your files.
-- **Agent-ready.** Claude Code, Codex and other MCP clients get structured JSON.
-- **No native build.** It uses the SQLite built into Node.js.
-
-## Install
-
-Requires [Node.js](https://nodejs.org) 22.13 or later. Git is optional but recommended.
+**Your year in code and AI tokens, as cards you can share.**
 
 ```sh
-# Install the "devtally" command (recommended)
-npm install -g devtally
-
-# Or run it without installing
-npx devtally --help
-
-# Or run it straight from GitHub (npm 12 blocks git packages unless you allow them)
-npx --allow-git=all github:2kviyan/devtally --help
+npx --allow-git=all github:2kviyan/devtally
 ```
 
-If you use `npx`, replace `devtally` with `npx devtally` in the commands below.
+One command, no account and no setup. DevTally reads the logs that Claude Code and Codex already keep on your computer, adds your git history, and opens your year as a set of cards:
 
-## Quick start
+- **Tokens** you and your AI went through, and how many the AI wrote
+- **Top models** across Claude Code and Codex
+- **Active days**, longest streak and busiest day
+- **Your coding type**, from Early Bird to Night Owl
+- **Commits, lines and languages** you shipped
+- **Top projects**
+- **One summary card** made for sharing, without project names
 
-```sh
-cd my-project
-devtally init      # register the project
-devtally start     # start a session
-# ...write code...
-devtally status    # see what is being recorded
-devtally stop      # end the session
-devtally stats     # this week's statistics
-```
+Press **Save image** on any card to download it as a 1080×1920 PNG.
 
-Commits already in your git history count from the start, so `devtally stats` is useful even before your first session.
+Requires [Node.js](https://nodejs.org) 22.13 or later and git.
 
-## Commands
+Options: `--year 2025` for another year, `--no-open` to skip the browser, `--json` for the raw numbers, `-o file.html` to choose where the page is saved. In January, the year before is shown.
 
-| Command | What it does |
-| --- | --- |
-| `devtally init [path]` | Register a project and show its languages |
-| `devtally start [path]` | Start a session and its background file watcher |
-| `devtally stop [path]` | Stop the session (`--all` for every session) |
-| `devtally status` | Show running sessions |
-| `devtally stats` | Statistics and charts (`--heatmap` for a calendar) |
-| `devtally report [daily\|weekly]` | Report compared with the previous day or week |
-| `devtally projects` | List projects; `projects remove` deletes one |
-| `devtally export` | Export as JSON or CSV |
-| `devtally mcp` | Run the MCP server |
+## Ask Claude or Codex for it
 
-All options are in the [CLI reference](docs/CLI.md).
-
-## Use with Claude Code
-
-```sh
-npm install -g devtally
-claude mcp add --scope user devtally -- devtally mcp
-```
-
-Without a global install:
-
-```sh
-claude mcp add --scope user devtally -- npx -y devtally mcp
-```
-
-Run `/mcp` in Claude Code to check the connection, then ask something like "How much did I code this week, and in which languages?"
-
-**Automatic tracking.** To record a session whenever Claude Code runs, merge [examples/claude-code/settings.json](examples/claude-code/settings.json) into `~/.claude/settings.json`. It needs the global install.
-
-**Share with a team.** Copy [examples/claude-code/.mcp.json](examples/claude-code/.mcp.json) to the root of your repository.
-
-## Use with Codex
-
-```sh
-npm install -g devtally
-codex mcp add devtally -- devtally mcp
-```
-
-Or add this to `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.devtally]
-command = "npx"
-args = ["-y", "devtally", "mcp"]
-startup_timeout_sec = 60
-```
-
-Other MCP clients can use the command `npx` with the arguments `-y devtally mcp`. See the [MCP guide](docs/MCP.md) for every tool, its parameters and sample output.
-
-## Install from a GitHub link
-
-This works without the npm package. You can also give your agent the repository link and ask it to follow this section.
+Add DevTally to your agent once:
 
 ```sh
 # Claude Code
@@ -107,61 +38,49 @@ claude mcp add --scope user devtally -- npx -y --allow-git=all github:2kviyan/de
 codex mcp add devtally -- npx -y --allow-git=all github:2kviyan/devtally mcp
 ```
 
-The first start downloads the package and can take a minute. If the agent reports a timeout, run `npx -y --allow-git=all github:2kviyan/devtally --version` once in a terminal, then reconnect. For Codex, also set `startup_timeout_sec = 60` under `[mcp_servers.devtally]` in `~/.codex/config.toml`. Restart the agent after adding the server.
+Restart the agent, then ask **"What's my AI wrapped?"** It answers with your highlights and a link that opens your cards. The link is to a file on your own computer, so it only works for you; share the saved images instead.
 
-## MCP tools
+You can also give your agent the link to this repository and ask it to follow this section.
 
-| Tool | Returns |
-| --- | --- |
-| `get_coding_stats` | Time, sessions, commits, languages and projects for a period |
-| `get_project_stats` | The same for one project |
-| `get_language_breakdown` | Time, files and lines per language |
-| `get_weekly_report` | A calendar week compared with the one before |
-| `get_session_history` | Recorded sessions, newest first |
-| `get_productivity_trends` | Daily series, streaks, busiest hours and weekdays |
-| `get_tracking_status` | Sessions running now |
-| `start_session`, `stop_session` | Control tracking (left out with `devtally mcp --read-only`) |
+The first start downloads the package and can take a minute. If the agent reports a timeout, run `npx -y --allow-git=all github:2kviyan/devtally --version` once in a terminal and reconnect. For Codex, also set `startup_timeout_sec = 60` under `[mcp_servers.devtally]` in `~/.codex/config.toml`.
 
-## How time is measured
+The [MCP guide](docs/MCP.md) lists every tool.
 
-While a session runs, a small background process compares file timestamps and sizes every 10 seconds. The session start, each file change and the session end are signals of activity. The time between two signals counts as **active** if it is 15 minutes or less; longer gaps are treated as breaks.
+## Get the whole year
 
-What this means in practice:
+Claude Code deletes old logs. DevTally saves the token counts it has seen, so **run it at least once a month** to build up a full year. Anything deleted before your first run cannot be recovered; your page starts from the earliest log still on your computer.
 
-- Forgetting `devtally stop` does not inflate your numbers. A session ends itself after two hours without changes.
-- Long stretches of reading or thinking without saving a file are not counted. Use `devtally start --no-watch` to count a whole session.
-- Changes made by tools count too: an AI agent editing files, a formatter, or `git checkout`.
-- Overlapping sessions in different projects count once in the overall total.
-- Commits are non-merge commits on local branches by your configured `user.email`. Use `--all-authors` to include everyone.
+To save counts automatically whenever you use Claude Code, install DevTally globally and add [these hooks](docs/MCP.md#automatic-session-tracking).
 
-Active time shows when files changed. It does not measure how productive or valuable the work was.
+## How it counts
+
+- **Total tokens** are input, output, cache reads and cache writes together. Agents re-read their context on every step, so cache reads are usually most of the total. The page shows that share.
+- Each AI response counts once, even though the logs repeat it and copy it into resumed sessions.
+- Claude Code (including its subagents) and Codex are supported. Chats on claude.ai and chatgpt.com are not stored on your computer, so they are not included.
+- Commits are your own non-merge commits, matched by git `user.email`, in the repositories where you used an agent or ran `devtally init`.
+- "Top language" is by lines added, leaving out documents and data such as Markdown and JSON.
+- The novel comparison assumes about 120,000 tokens per novel.
 
 ## Privacy
 
-| Stored in `~/.devtally/devtally.db` | Never collected |
-| --- | --- |
-| Project names and paths | File contents or diffs |
-| Session times, branch, notes, and what started them | Keystrokes, clipboard or screen |
-| Relative path, language, time and type of each file change | Anything outside registered projects |
+- Everything stays on your computer, in `~/.devtally`. DevTally makes no network requests and has no telemetry. `npx` itself contacts GitHub and npm to download the package.
+- From agent logs it saves only token counts, times, model names and project folders. It never saves your prompts, the replies or your code.
+- The page and its cards are local files until you share them. The "Top projects" card shows project names; the summary card does not.
+- When an agent calls a DevTally tool, the numbers and project names in the result go to that agent's model provider.
+- Delete `~/.devtally` to remove everything.
 
-- Files ignored by `.gitignore` are skipped. Outside git, common dependency and build folders are skipped.
-- Commit titles and line counts are read from git when you ask for them and are not stored.
-- DevTally makes no network requests. `npx` contacts the npm registry to fetch the package. When an AI agent calls a tool, the result, including project names, file counts and commit titles, goes to that agent's model provider.
-- `devtally projects remove <project>` deletes a project's history. Deleting `~/.devtally` deletes everything.
+## Optional: track coding time
 
-## Settings
+DevTally can also time your coding sessions and report on them. With the package installed globally (`npm install -g --allow-git=all github:2kviyan/devtally`):
 
-Settings are optional. Create `~/.devtally/config.json`:
-
-```json
-{
-  "idleMinutes": 15,
-  "scanIntervalSeconds": 10,
-  "autoStopMinutes": 120
-}
+```sh
+devtally start            # begin a session in the current project
+devtally stop             # end it
+devtally stats            # this week, with charts
+devtally report weekly    # compared with last week
 ```
 
-Set the `DEVTALLY_HOME` environment variable to keep the data somewhere else.
+A small background process notes which files change and when, never their contents. See the [CLI reference](docs/CLI.md) for every command, how time is measured, exports and settings.
 
 ## Contributing
 

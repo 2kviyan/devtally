@@ -2,6 +2,19 @@
 
 Run `devtally <command> --help` for a summary of any command. Commands exit with code 0 on success and 1 on error; errors go to stderr. Commands with `--json` print one JSON document to stdout, with durations in seconds.
 
+## `devtally` or `devtally wrapped`
+
+Shows your year in code and opens a page with shareable cards. It reads Claude Code logs (`~/.claude`), Codex logs (`~/.codex`) and git history.
+
+| Option | |
+| --- | --- |
+| `-y, --year <year>` | Year to show (default: this year, or last year in January) |
+| `-o, --output <file>` | Where to write the page (default: `~/.devtally/wrapped-<year>.html`) |
+| `--no-open` | Do not open the browser |
+| `--json` | Print JSON and do not write a page |
+
+The browser opens only from an interactive terminal.
+
 ## `devtally init [path]`
 
 Registers a project and shows its languages by file size. Without a path, it uses the root of the current git repository, or the current directory outside git.
@@ -84,7 +97,7 @@ Lists projects with all-time totals. Option: `--json`.
 
 ## `devtally export`
 
-Exports all data, or a period chosen with the same range options as `stats`.
+Exports session data, or a period chosen with the same range options as `stats`.
 
 | Option | |
 | --- | --- |
@@ -92,7 +105,7 @@ Exports all data, or a period chosen with the same range options as `stats`.
 | `-t, --type <type>` | CSV table: `sessions` (default), `activity`, `daily`, `languages` or `projects` |
 | `-o, --output <file>` | Write to a file |
 
-JSON contains every table. CSV follows RFC 4180, with a header row.
+JSON contains every table. Token counts are not included; use `devtally --json` for those. CSV follows RFC 4180, with a header row.
 
 ```sh
 devtally export -o devtally.json
@@ -108,10 +121,35 @@ Runs the MCP server on stdin and stdout. Your agent starts this for you; see the
 | `--read-only` | Leave out `start_session` and `stop_session` |
 | `--print-config <agent>` | Print setup for `claude`, `codex` or generic `json`, then exit |
 
+## How time is measured
+
+While a session runs, a small background process compares file timestamps and sizes every 10 seconds. The session start, each file change and the session end are signals of activity. The time between two signals counts as **active** if it is 15 minutes or less; longer gaps are treated as breaks.
+
+- Forgetting `devtally stop` does not inflate your numbers. A session ends itself after two hours without changes.
+- Reading or thinking for a long time without saving a file is not counted. Use `devtally start --no-watch` to count a whole session.
+- Changes made by tools count too: an AI agent editing files, a formatter, or `git checkout`.
+- Overlapping sessions in different projects count once in the overall total.
+- Files ignored by `.gitignore` are skipped. Outside git, common dependency and build folders are skipped.
+- Commits are non-merge commits on local branches by your configured `user.email`, read from git when needed and not stored.
+
+## Settings
+
+Settings are optional. Create `~/.devtally/config.json`:
+
+```json
+{
+  "idleMinutes": 15,
+  "scanIntervalSeconds": 10,
+  "autoStopMinutes": 120
+}
+```
+
 ## Environment variables
 
 | Variable | |
 | --- | --- |
 | `DEVTALLY_HOME` | Data directory (default: `~/.devtally`) |
+| `CLAUDE_CONFIG_DIR` | Claude Code directory (default: `~/.claude`) |
+| `CODEX_HOME` | Codex directory (default: `~/.codex`) |
 | `NO_COLOR` | Disable colors |
 | `FORCE_COLOR` | Force colors when output is not a terminal |

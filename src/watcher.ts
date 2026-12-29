@@ -2,6 +2,7 @@ import type { Config } from './config.js';
 import { get, type Db, type Project } from './db.js';
 import { diffSnapshots, isGitProject, modifiedSince, takeSnapshot } from './scan.js';
 import { endSession, getSession, recordActivity } from './sessions.js';
+import { syncUsage } from './usage.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -15,6 +16,13 @@ export async function watchSession(db: Db, sessionId: number, config: Config): P
   if (!session || session.ended_at !== null) return;
   const project = get<Project>(db, 'SELECT * FROM projects WHERE id = ?', session.project_id)!;
   db.prepare('UPDATE sessions SET watcher_pid = ? WHERE id = ?').run(process.pid, sessionId);
+
+  // Agents delete old logs, so save their token counts regularly.
+  try {
+    syncUsage(db);
+  } catch {
+    // Must not stop tracking. "devtally wrapped" reports the problem.
+  }
 
   const isOpen = () => getSession(db, sessionId)?.ended_at === null;
   const useGit = isGitProject(project.path);

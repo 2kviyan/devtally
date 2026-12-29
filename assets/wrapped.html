@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevTally Wrapped</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: #0a1310; color: #e9f5ee; font: 600 15px system-ui, "Segoe UI", sans-serif; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 12px; padding: 14px; overflow: hidden; }
+  #progress { display: flex; gap: 5px; width: min(100%, 460px); }
+  #progress i { flex: 1; height: 4px; border-radius: 2px; background: #2c443a; }
+  #progress i.done { background: #3ddc84; }
+  #stage { min-height: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; position: relative; }
+  canvas { max-width: 100%; max-height: 100%; border-radius: 22px; cursor: pointer; display: block; }
+  nav { display: flex; gap: 10px; }
+  button { font: inherit; color: inherit; background: #1b2f27; border: 0; border-radius: 999px; padding: 11px 20px; cursor: pointer; }
+  button:hover { background: #274338; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.main { background: #3ddc84; color: #0a1310; }
+  button.main:hover { background: #63e69e; }
+  :focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+<div id="progress" aria-hidden="true"></div>
+<main id="stage"><canvas width="1080" height="1920" aria-hidden="true"></canvas><p class="sr" aria-live="polite" id="text"></p></main>
+<nav><button id="back">Back</button><button id="save" class="main">Save image</button><button id="next">Next</button></nav>
+<script>
+const W = /*DATA*/null;
+const INK = '#12211c', MINT = '#3ddc84', PAPER = '#e9f5ee', SUN = '#ffd23f', CORAL = '#ff7a5c', VIOLET = '#bba6ff';
+const X = 90, WIDTH = 900;
+const canvas = document.querySelector('canvas'), c = canvas.getContext('2d');
+const HEAVY = '"Segoe UI Black", "Arial Black", "Helvetica Neue", system-ui, sans-serif';
+const BODY = '"Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif';
+const compact = (n) => { n = Math.round(n); for (const [s, u] of [[1, ''], [1e3, 'K'], [1e6, 'M'], [1e9, 'B']]) { const v = Math.round(n / s * 10) / 10; if (v < 1000) return v + u; } return Math.round(n / 1e11) / 10 + 'T'; };
+const number = (n) => Math.round(n).toLocaleString('en-US');
+const plural = (n, word) => `${number(n)} ${word}${n === 1 ? '' : 's'}`;
+const day = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }); };
+
+let spoken = [];
+/** Draws text no wider than `max`, shrinking it when needed. */
+function text(value, x, y, size, { color = INK, font = HEAVY, weight = 900, max = WIDTH, align = 'left', quiet = false } = {}) {
+  value = String(value);
+  if (!quiet) spoken.push(value);
+  c.textAlign = align; c.fillStyle = color; c.textBaseline = 'alphabetic';
+  c.font = `${weight} ${size}px ${font}`;
+  while (size > 20 && c.measureText(value).width > max) c.font = `${weight} ${--size}px ${font}`;
+  c.fillText(value, x, y);
+}
+/** Multi-line body text. Returns the y of the next line. */
+function para(value, x, y, size, opts = {}) {
+  spoken.push(value);
+  const o = { font: BODY, weight: 600, ...opts, quiet: true };
+  let line = '';
+  for (const word of value.split(' ')) {
+    c.font = `${o.weight} ${size}px ${o.font}`;
+    if (line && c.measureText(`${line} ${word}`).width > WIDTH) { text(line, x, y, size, o); y += size * 1.35; line = word; }
+    else line = line ? `${line} ${word}` : word;
+  }
+  text(line, x, y, size, o);
+  return y + size * 1.35;
+}
+function stroke(x1, y1, x2, y2, width, color, t = 1) {
+  if (t <= 0) return;
+  c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t); c.stroke();
+}
+/** One tally group: up to four strokes, and a fifth across them. */
+function tally(x, y, size, n, color, cross, t = 1, width = size * 0.13) {
+  const gap = size * 0.3;
+  for (let i = 0; i < Math.min(n, 4); i++) stroke(x + i * gap, y + size, x + i * gap, y, width, color, Math.min(1, t * 5 - i));
+  if (n >= 5) stroke(x - gap * 0.6, y + size * 0.78, x + gap * 3.6, y + size * 0.22, width, cross, Math.min(1, t * 5 - 4));
+}
+function fill(color) { c.fillStyle = color; c.fillRect(0, 0, 1080, 1920); }
+function sign(color) { tally(X + 6, 1772, 44, 5, color, color, 1, 7); text('devtally', X + 80, 1812, 40, { color, quiet: true }); }
+/** Ranked horizontal bars. */
+function ranked(rows, y, t, { color, track, value }) {
+  const max = Math.max(...rows.map((r) => r.amount)), step = 180;
+  rows.forEach((r, i) => {
+    const top = y + i * step, label = value(r);
+    c.font = `800 48px ${BODY}`;
+    const room = WIDTH - c.measureText(label).width - 30;
+    text(r.name, X, top, 48, { font: BODY, weight: 800, max: room });
+    text(label, X + WIDTH, top, 48, { font: BODY, weight: 800, align: 'right' });
+    stroke(X + 14, top + 48, X + WIDTH - 14, top + 48, 28, track);
+    stroke(X + 14, top + 48, X + 14 + (WIDTH - 28) * r.amount / max, top + 48, 28, color, t);
+  });
+}
+
+const slides = [];
+slides.push((t) => {
+  fill(INK);
+  tally(230, 330, 620, 5, PAPER, MINT, t, 84);
+  text('Your year', X, 1240, 170, { color: PAPER });
+  text('in code', X, 1410, 170, { color: PAPER });
+  text(W.year, X, 1590, 170, { color: MINT });
+  sign(PAPER);
+});
+if (W.tokens.total) slides.push((t) => {
+  fill(MINT);
+  text('You and your AI went through', X, 300, 60, { font: BODY, weight: 700 });
+  text(compact(W.tokens.total * t), X, 640, 330);
+  text('tokens', X, 800, 150);
+  const novels = Math.round(W.tokens.output / 120000);
+  let y = para(`${compact(W.tokens.output)} of them were written by AI${novels >= 2 ? `, enough to fill about ${number(novels)} novels` : ''}.`, X, 990, 62);
+  y = para(`${W.tokens.cached_percent}% were context your agents re-read from cache.`, X, y + 34, 62);
+  para(`${plural(W.tokens.responses, 'response')} in total.`, X, y + 34, 62);
+  sign(INK);
+});
+if (W.models.length) slides.push((t) => {
+  fill(VIOLET);
+  text('Your top model', X, 300, 60, { font: BODY, weight: 700 });
+  text(W.models[0].name, X, 480, 150);
+  ranked(W.models.slice(0, 5).map((m) => ({ name: m.name, amount: m.tokens, percent: m.percent })), 720, t, { color: INK, track: '#a28bee', value: (r) => `${r.percent}%` });
+  sign(INK);
+});
+slides.push((t) => {
+  fill(SUN);
+  text('You showed up on', X, 260, 60, { font: BODY, weight: 700 });
+  text(plural(W.active_days, 'day'), X, 450, 190);
+  // One stroke per active day, as a real tally.
+  const groups = Math.ceil(W.active_days / 5);
+  const columns = groups <= 12 ? 4 : groups <= 30 ? 6 : 9;
+  const cell = WIDTH / columns, rows = Math.max(3, Math.ceil(groups / columns)), pitch = 840 / rows, size = Math.min(cell * 0.62, pitch * 0.7);
+  for (let g = 0; g < groups; g++) {
+    tally(X + (g % columns) * cell + size * 0.24, 560 + Math.floor(g / columns) * pitch, size, Math.min(5, W.active_days - g * 5), INK, '#c2410c', Math.max(0, Math.min(1, t * groups - g)));
+  }
+  const y = para(`Longest streak: ${plural(W.longest_streak_days, 'day')} in a row.`, X, 1500, 58);
+  if (W.busiest_day) {
+    const b = W.busiest_day;
+    para(`Busiest day: ${day(b.date)}, with ${b.tokens === null ? plural(b.commits, 'commit') : `${compact(b.tokens)} tokens`}.`, X, y + 16, 58);
+  }
+  sign(INK);
+});
+if (W.personality) slides.push((t) => {
+  fill('#1c1440');
+  text('Your coding type', X, 300, 60, { font: BODY, weight: 700, color: PAPER });
+  text(W.personality.title, X, 480, 150, { color: SUN });
+  const max = Math.max(...W.hours), step = WIDTH / 24;
+  W.hours.forEach((n, h) => {
+    const x = X + step * (h + 0.5);
+    stroke(x, 1300, x, 1299, 22, '#43367d');
+    if (n) stroke(x, 1300, x, 1300 - 640 * n / max, 22, n === max ? SUN : VIOLET, t);
+  });
+  for (const h of [0, 6, 12, 18]) text(`${String(h).padStart(2, '0')}:00`, X + step * h, 1385, 36, { font: BODY, weight: 700, color: VIOLET, quiet: true });
+  para(`${W.personality.reason}.`, X, 1530, 62, { color: PAPER });
+  sign(PAPER);
+});
+if (W.commits) slides.push((t) => {
+  fill(CORAL);
+  text('You shipped', X, 300, 60, { font: BODY, weight: 700 });
+  text(plural(W.commits, 'commit'), X, 490, 180);
+  para(`${compact(W.lines_added)} lines added, ${compact(W.lines_deleted)} removed.`, X, 610, 58);
+  if (W.languages.length) {
+    text('Lines added by language', X, 780, 50, { font: BODY, weight: 700 });
+    ranked(W.languages.slice(0, 5).map((l) => ({ name: l.name, amount: l.lines_added })), 910, t, { color: INK, track: '#e4634a', value: (r) => compact(r.amount) });
+  }
+  sign(INK);
+});
+if (W.projects.length) slides.push((t) => {
+  fill(PAPER);
+  text('Your top project', X, 300, 60, { font: BODY, weight: 700 });
+  text(W.projects[0].name, X, 480, 150);
+  ranked(W.projects.slice(0, 5).map((p) => ({ name: p.name, amount: p.tokens })), 720, t, { color: MINT, track: '#cfe3d8', value: (r) => `${compact(r.amount)} tokens` });
+  sign(INK);
+});
+// The card to share. It leaves out project names on purpose.
+slides.push((t) => {
+  fill(INK);
+  tally(X + 20, 170, 150, 5, PAPER, MINT, t, 21);
+  text(`My ${W.year} in code`, X + 240, 280, 90, { color: PAPER, max: WIDTH - 240 });
+  const big = W.tokens.total ? [compact(W.tokens.total), 'tokens'] : [number(W.commits || W.active_days), W.commits ? 'commits' : 'active days'];
+  text(big[0], X, 690, 310, { color: MINT });
+  text(big[1], X, 800, 90, { color: MINT });
+  const facts = [
+    W.models[0] && ['Top model', W.models[0].name],
+    W.languages[0] && ['Top language', W.languages[0].name],
+    ['Active days', number(W.active_days)],
+    ['Longest streak', plural(W.longest_streak_days, 'day')],
+    W.tokens.total && W.commits && ['Commits', number(W.commits)],
+    W.personality && ['Coding type', W.personality.title],
+  ].filter(Boolean);
+  facts.forEach(([label, value], i) => {
+    const x = X + (i % 2) * 470, y = 1000 + Math.floor(i / 2) * 230;
+    text(label, x, y, 42, { color: '#9dbdac', font: BODY, weight: 600, max: 430 });
+    text(value, x, y + 76, 66, { color: PAPER, max: 430 });
+  });
+  sign(PAPER);
+  text('github.com/2kviyan/devtally', X + WIDTH, 1812, 32, { color: '#9dbdac', font: BODY, weight: 600, align: 'right', max: 560, quiet: true });
+});
+
+const progress = document.getElementById('progress');
+progress.append(...slides.map(() => document.createElement('i')));
+const [back, save, next] = ['back', 'save', 'next'].map((id) => document.getElementById(id));
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let current = 0, frame = 0;
+function draw(t) { spoken = []; slides[current](t); }
+function show(i) {
+  current = Math.max(0, Math.min(slides.length - 1, i));
+  cancelAnimationFrame(frame);
+  [...progress.children].forEach((el, n) => el.classList.toggle('done', n <= current));
+  back.disabled = current === 0;
+  next.disabled = current === slides.length - 1;
+  draw(1);
+  document.getElementById('text').textContent = spoken.join('. ');
+  if (still) return;
+  const start = performance.now();
+  (function tick(now) {
+    const p = Math.max(0, Math.min(1, (now - start) / 1100));
+    draw(1 - (1 - p) ** 3);
+    if (p < 1) frame = requestAnimationFrame(tick);
+  })(start);
+}
+back.onclick = () => show(current - 1);
+next.onclick = () => show(current + 1);
+canvas.onclick = (e) => { const r = canvas.getBoundingClientRect(); show(current + (e.clientX - r.left < r.width / 3 ? -1 : 1)); };
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') show(current + 1); if (e.key === 'ArrowLeft') show(current - 1); });
+save.onclick = () => {
+  cancelAnimationFrame(frame);
+  draw(1);
+  canvas.toBlob((blob) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `devtally-${W.year}-${current + 1}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+};
+show(0);
+</script>
+</html>

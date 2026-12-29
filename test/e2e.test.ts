@@ -30,6 +30,7 @@ beforeAll(() => {
   box.write(repo, '.gitignore', 'secret/\n');
   box.write(repo, 'src/index.ts', 'export {};\n');
   box.commit(repo, 'Initial commit', Date.now() - 1000);
+  box.run(repo, 'init');
 });
 afterAll(async () => {
   box.run(repo, 'stop', '--all');
@@ -37,10 +38,20 @@ afterAll(async () => {
 });
 
 describe('cli', () => {
-  it('shows help without a command and fails on unknown ones', () => {
-    const help = box.run(repo);
+  it('shows the Wrapped without a command', () => {
+    const year = String(new Date().getFullYear()); // in January the default is last year
+    const r = box.run(repo, '--year', year);
+    expect(r).toMatchObject({ code: 0, stderr: '' });
+    expect(r.stdout).toMatch(/Your \d{4} in code[\s\S]*Commits +1 /);
+    expect(existsSync(r.stdout.split('Share it: ')[1]!.trim())).toBe(true);
+    expect(box.run(repo).code).toBe(0);
+    expect(box.run(repo, '--year', '1999').code).toBe(1);
+  });
+
+  it('shows help and fails on unknown commands', () => {
+    const help = box.run(repo, '--help');
     expect(help.code).toBe(0);
-    for (const name of ['init', 'start', 'stop', 'status', 'stats', 'report', 'projects', 'export', 'mcp']) {
+    for (const name of ['wrapped', 'init', 'start', 'stop', 'status', 'stats', 'report', 'projects', 'export', 'mcp']) {
       expect(help.stdout).toContain(`\n  ${name} `);
     }
     expect(help.stdout).not.toContain('watch-session');
@@ -49,7 +60,7 @@ describe('cli', () => {
 
   it('init registers the git root and detects languages', () => {
     const result = box.json(join(repo, 'src'), 'init', '--json');
-    expect(result).toMatchObject({ created: true, git: true, project: { name: 'demo', path: repo } });
+    expect(result).toMatchObject({ created: false, git: true, project: { name: 'demo', path: repo } });
     expect(result.languages[0].language).toBe('TypeScript');
   });
 
