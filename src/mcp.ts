@@ -64,7 +64,9 @@ export function createServer(db: Db, opts: { readOnly?: boolean } = {}): McpServ
     (a) =>
       respond(() => {
         const wrapped = buildWrapped(db, a.year ?? defaultYear());
-        return { link: opts.readOnly || !wrapped.has_data ? null : pathToFileURL(writePage(wrapped)).href, ...wrapped };
+        // The page needs every day; an agent does not, and a full year of them is long.
+        const { days: _, ...summary } = wrapped;
+        return { link: opts.readOnly || !wrapped.has_data ? null : pathToFileURL(writePage(wrapped)).href, ...summary };
       }),
   );
 

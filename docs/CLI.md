@@ -15,6 +15,8 @@ Shows your year in code and opens a page with shareable cards. It reads Claude C
 
 The browser opens only from an interactive terminal.
 
+The cards play by themselves. Tap the right or left side, swipe, or use the arrow keys to move; press and hold, or press Space, to pause. Sound is off until you turn it on. With reduced motion set in your system, nothing moves or plays by itself.
+
 ## `devtally init [path]`
 
 Registers a project and shows its languages by file size. Without a path, it uses the root of the current git repository, or the current directory outside git.

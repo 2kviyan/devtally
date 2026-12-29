@@ -102,6 +102,8 @@ export function buildWrapped(db: Db, year: number, now = Date.now()) {
     ...commitsPerDay.map(([d]) => d),
     ...tracked.daily.filter((d) => d.active_seconds > 0).map((d) => d.date),
   ]);
+  const tokensOn = new Map(perDay.map((d) => [d.name, d.tokens]));
+  const commitsOn = new Map(commitsPerDay.map(([d, list]) => [d, list.length]));
   const sum = (key: 'input' | 'cache_read' | 'cache_write' | 'output') => usage.reduce((n, u) => n + u[key], 0);
   const tokens = { input: sum('input'), cache_read: sum('cache_read'), cache_write: sum('cache_write'), output: sum('output') };
   const grandTotal = total(tokens);
@@ -127,6 +129,8 @@ export function buildWrapped(db: Db, year: number, now = Date.now()) {
         ? { date: commitsPerDay[0][0], tokens: null, commits: commitsPerDay[0][1].length }
         : null,
     active_days: activeDays.size,
+    /** Every active day, oldest first. */
+    days: [...activeDays].sort().map((date) => ({ date, tokens: tokensOn.get(date) ?? 0, commits: commitsOn.get(date) ?? 0 })),
     longest_streak_days: streaks(activeDays, Math.min(now, range.to - 1)).longest,
     hours,
     personality: personality(hours, events.length ? weekend / events.length : 0),

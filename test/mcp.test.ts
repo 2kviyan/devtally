@@ -55,6 +55,7 @@ describe('mcp', () => {
       const wrapped = await call('get_wrapped', { year: new Date().getFullYear() });
       expect(wrapped).toMatchObject({ has_data: true, commits: 1 });
       expect(existsSync(new URL(wrapped.link))).toBe(true);
+      expect(wrapped).not.toHaveProperty('days');
       expect(await call('get_weekly_report', { weeks_ago: 0 })).toMatchObject({ kind: 'weekly', partial: true });
       expect(await call('get_session_history')).toMatchObject({ count: 1, sessions: [{ project: 'demo', note: 'e2e' }] });
       expect((await call('get_productivity_trends', { days: 14 })).daily).toHaveLength(14);

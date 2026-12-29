@@ -10,15 +10,15 @@
 npx --allow-git=all github:2kviyan/devtally
 ```
 
-One command, no account and no setup. DevTally reads the logs that Claude Code and Codex already keep on your computer, adds your git history, and opens your year as a set of cards:
+One command, no account and no setup. DevTally reads the logs that Claude Code and Codex already keep on your computer, adds your git history, and opens your year as an animated story you can play with:
 
-- **Tokens** you and your AI went through, and how many the AI wrote
-- **Top models** across Claude Code and Codex
-- **Active days**, longest streak and busiest day
-- **Your coding type**, from Early Bird to Night Owl
+- **Tokens** you and your AI went through, and how few of them the AI wrote
+- **Top models** across Claude Code and Codex, once you have guessed yours
+- **Active days**, longest streak and busiest day. Drag over the marks to see any day
+- **Your coding type**, from Early Bird to Night Owl, on a 24-hour dial you can turn
 - **Commits, lines and languages** you shipped
-- **Top projects**
-- **One summary card** made for sharing, without project names
+- **Top projects**, with a button to hide their names
+- **One summary card** made for sharing, in five colors and without project names
 
 Press **Save image** on any card to download it as a 1080×1920 PNG.
 

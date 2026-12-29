@@ -6,28 +6,59 @@
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
-  body { background: #0a1310; color: #e9f5ee; font: 600 15px system-ui, "Segoe UI", sans-serif; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 12px; padding: 14px; overflow: hidden; }
-  #progress { display: flex; gap: 5px; width: min(100%, 460px); }
-  #progress i { flex: 1; height: 4px; border-radius: 2px; background: #2c443a; }
-  #progress i.done { background: #3ddc84; }
-  #stage { min-height: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; position: relative; }
-  canvas { max-width: 100%; max-height: 100%; border-radius: 22px; cursor: pointer; display: block; }
-  nav { display: flex; gap: 10px; }
-  button { font: inherit; color: inherit; background: #1b2f27; border: 0; border-radius: 999px; padding: 11px 20px; cursor: pointer; }
-  button:hover { background: #274338; }
+  body { --glow: #12211c; background: color-mix(in srgb, var(--glow) 30%, #07100d); transition: background-color .6s; color: #e9f5ee; font: 600 15px system-ui, "Segoe UI", sans-serif; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: center; gap: 10px; padding: 12px; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 8px; width: min(100%, 460px); }
+  #progress { display: flex; gap: 5px; flex: 1; }
+  #progress i { flex: 1; height: 4px; border-radius: 2px; background: #ffffff38; overflow: hidden; }
+  #progress b { display: block; height: 100%; background: #fff; transform-origin: left; transform: scaleX(0); }
+  #stage { min-height: 0; width: 100%; height: 100%; container-type: size; display: grid; place-items: center; perspective: 1400px; }
+  #card { position: relative; width: min(100cqw, 56.25cqh); aspect-ratio: 9 / 16; container-type: inline-size; border-radius: 22px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform .15s ease-out; }
+  canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+  #shine { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; mix-blend-mode: overlay; background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), #fff 0, #fff0 45%); }
+  #options { position: absolute; left: 8.33%; right: 8.33%; top: 38%; display: grid; gap: 3cqw; }
+  #options button { font-size: 5cqw; font-weight: 800; padding: 4.4cqw 5cqw; border-radius: 4cqw; text-align: left; background: #12211c; color: #e9f5ee; }
+  #options button:hover { background: #2a2350; }
+  #knob { position: absolute; cursor: grab; touch-action: none; border-radius: 4cqw; }
+  #knob:active { cursor: grabbing; }
+  [hidden] { display: none !important; }
+  #tray, nav { display: flex; gap: 8px; justify-content: center; align-items: center; }
+  #tray { min-height: 38px; flex-wrap: wrap; }
+  button { font: inherit; color: inherit; background: #ffffff1f; border: 0; border-radius: 999px; padding: 11px 18px; cursor: pointer; }
+  button:hover { background: #ffffff33; }
   button:disabled { opacity: .35; cursor: default; }
   button.main { background: #3ddc84; color: #0a1310; }
   button.main:hover { background: #63e69e; }
+  #tray button { padding: 8px 13px; font-size: 14px; }
+  #tray button[aria-pressed=true] { background: #fff; color: #0a1310; }
+  #tray button.swatch { width: 36px; height: 36px; padding: 0; border: 3px solid #ffffff59; }
+  #tray button.swatch[aria-pressed=true] { border-color: #fff; outline: 2px solid #fff; outline-offset: 2px; }
+  header button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+  header svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
   :focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+  #knob:focus-visible { outline-offset: -4px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>
-<div id="progress" aria-hidden="true"></div>
-<main id="stage"><canvas width="1080" height="1920" aria-hidden="true"></canvas><p class="sr" aria-live="polite" id="text"></p></main>
-<nav><button id="back">Back</button><button id="save" class="main">Save image</button><button id="next">Next</button></nav>
+<header>
+  <div id="progress" aria-hidden="true"></div>
+  <button id="play"></button>
+  <button id="sound"></button>
+</header>
+<main id="stage">
+  <div id="card">
+    <canvas width="1080" height="1920" aria-hidden="true"></canvas>
+    <div id="shine"></div>
+    <div id="options" hidden></div>
+    <div id="knob" role="slider" tabindex="0" hidden></div>
+  </div>
+  <p class="sr" aria-live="polite" id="text"></p>
+</main>
+<div id="tray"></div>
+<nav><button id="back">Back</button><button id="save">Save image</button><button id="next" class="main">Next</button></nav>
 <script>
 const W = /*DATA*/null;
-const INK = '#12211c', MINT = '#3ddc84', PAPER = '#e9f5ee', SUN = '#ffd23f', CORAL = '#ff7a5c', VIOLET = '#bba6ff';
+const INK = '#12211c', MINT = '#3ddc84', PAPER = '#e9f5ee', SUN = '#ffd23f', CORAL = '#ff7a5c', VIOLET = '#bba6ff', NIGHT = '#1c1440';
 const X = 90, WIDTH = 900;
+const $ = (id) => document.getElementById(id);
 const canvas = document.querySelector('canvas'), c = canvas.getContext('2d');
 const HEAVY = '"Segoe UI Black", "Arial Black", "Helvetica Neue", system-ui, sans-serif';
 const BODY = '"Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif';
@@ -35,16 +66,27 @@ const compact = (n) => { n = Math.round(n); for (const [s, u] of [[1, ''], [1e3,
 const number = (n) => Math.round(n).toLocaleString('en-US');
 const plural = (n, word) => `${number(n)} ${word}${n === 1 ? '' : 's'}`;
 const day = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }); };
+const clock = (h) => `${String(h).padStart(2, '0')}:00`;
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const ease = (v) => 1 - (1 - clamp(v)) ** 3;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let spoken = [];
-/** Draws text no wider than `max`, shrinking it when needed. */
-function text(value, x, y, size, { color = INK, font = HEAVY, weight = 900, max = WIDTH, align = 'left', quiet = false } = {}) {
+// ---- Drawing. `T` is seconds since the card appeared; Infinity draws the finished card.
+let T = Infinity, order = 0, spoken = [];
+const grow = (delay = 0, length = 1.1) => ease((T - delay) / length);
+
+/** Draws text no wider than `max`, shrinking it when needed. Lines rise in one after another. */
+function text(value, x, y, size, { color = INK, font = HEAVY, weight = 900, max = WIDTH, align = 'left', quiet = false, instant = false } = {}) {
   value = String(value);
   if (!quiet) spoken.push(value);
+  const p = instant ? 1 : ease((T - order++ * 0.07) / 0.5);
+  if (p <= 0) return;
   c.textAlign = align; c.fillStyle = color; c.textBaseline = 'alphabetic';
   c.font = `${weight} ${size}px ${font}`;
   while (size > 20 && c.measureText(value).width > max) c.font = `${weight} ${--size}px ${font}`;
-  c.fillText(value, x, y);
+  c.globalAlpha = p;
+  c.fillText(value, x, y + (1 - p) * 60);
+  c.globalAlpha = 1;
 }
 /** Multi-line body text. Returns the y of the next line. */
 function para(value, x, y, size, opts = {}) {
@@ -64,159 +106,524 @@ function stroke(x1, y1, x2, y2, width, color, t = 1) {
   c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round';
   c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t); c.stroke();
 }
-/** One tally group: up to four strokes, and a fifth across them. */
-function tally(x, y, size, n, color, cross, t = 1, width = size * 0.13) {
+/** Stroke `i` of a tally group: four uprights, then one across. */
+function mark(x, y, size, i, color, t = 1, width = size * 0.13) {
   const gap = size * 0.3;
-  for (let i = 0; i < Math.min(n, 4); i++) stroke(x + i * gap, y + size, x + i * gap, y, width, color, Math.min(1, t * 5 - i));
-  if (n >= 5) stroke(x - gap * 0.6, y + size * 0.78, x + gap * 3.6, y + size * 0.22, width, cross, Math.min(1, t * 5 - 4));
+  if (i < 4) stroke(x + i * gap, y + size, x + i * gap, y, width, color, t);
+  else stroke(x - gap * 0.6, y + size * 0.78, x + gap * 3.6, y + size * 0.22, width, color, t);
 }
 function fill(color) { c.fillStyle = color; c.fillRect(0, 0, 1080, 1920); }
-function sign(color) { tally(X + 6, 1772, 44, 5, color, color, 1, 7); text('devtally', X + 80, 1812, 40, { color, quiet: true }); }
+function sign(color) {
+  for (let i = 0; i < 5; i++) mark(X + 6, 1772, 44, i, color, 1, 7);
+  text('devtally', X + 80, 1812, 40, { color, quiet: true, instant: true });
+}
 /** Ranked horizontal bars. */
-function ranked(rows, y, t, { color, track, value }) {
-  const max = Math.max(...rows.map((r) => r.amount)), step = 180;
+function ranked(rows, y, { color, track, value, pitch = 180 }) {
+  const max = Math.max(...rows.map((r) => r.amount));
   rows.forEach((r, i) => {
-    const top = y + i * step, label = value(r);
+    const top = y + i * pitch, label = value(r);
     c.font = `800 48px ${BODY}`;
     const room = WIDTH - c.measureText(label).width - 30;
     text(r.name, X, top, 48, { font: BODY, weight: 800, max: room });
     text(label, X + WIDTH, top, 48, { font: BODY, weight: 800, align: 'right' });
     stroke(X + 14, top + 48, X + WIDTH - 14, top + 48, 28, track);
-    stroke(X + 14, top + 48, X + 14 + (WIDTH - 28) * r.amount / max, top + 48, 28, color, t);
+    stroke(X + 14, top + 48, X + 14 + (WIDTH - 28) * r.amount / max, top + 48, 28, color, grow(0.2 + i * 0.12));
   });
 }
+function mix(a, b, t) {
+  const part = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2].map((i) => Math.round(part(a, i) + (part(b, i) - part(a, i)) * t).toString(16).padStart(2, '0')).join('');
+}
+const SKY = [[0, NIGHT], [5, NIGHT], [7, '#7a2f55'], [10, '#17629c'], [16, '#17629c'], [19, '#8a3a24'], [22, NIGHT], [24, NIGHT]];
+function sky(h) {
+  const i = SKY.findIndex(([at]) => at > h) - 1, [from, a] = SKY[i], [to, b] = SKY[i + 1];
+  return mix(a, b, (h - from) / (to - from));
+}
 
-const slides = [];
-slides.push((t) => {
-  fill(INK);
-  tally(230, 330, 620, 5, PAPER, MINT, t, 84);
-  text('Your year', X, 1240, 170, { color: PAPER });
-  text('in code', X, 1410, 170, { color: PAPER });
-  text(W.year, X, 1590, 170, { color: MINT });
-  sign(PAPER);
-});
-if (W.tokens.total) slides.push((t) => {
-  fill(MINT);
-  text('You and your AI went through', X, 300, 60, { font: BODY, weight: 700 });
-  text(compact(W.tokens.total * t), X, 640, 330);
-  text('tokens', X, 800, 150);
-  const novels = Math.round(W.tokens.output / 120000);
-  let y = para(`${compact(W.tokens.output)} of them were written by AI${novels >= 2 ? `, enough to fill about ${number(novels)} novels` : ''}.`, X, 990, 62);
-  y = para(`${W.tokens.cached_percent}% were context your agents re-read from cache.`, X, y + 34, 62);
-  para(`${plural(W.tokens.responses, 'response')} in total.`, X, y + 34, 62);
-  sign(INK);
-});
-if (W.models.length) slides.push((t) => {
-  fill(VIOLET);
-  text('Your top model', X, 300, 60, { font: BODY, weight: 700 });
-  text(W.models[0].name, X, 480, 150);
-  ranked(W.models.slice(0, 5).map((m) => ({ name: m.name, amount: m.tokens, percent: m.percent })), 720, t, { color: INK, track: '#a28bee', value: (r) => `${r.percent}%` });
-  sign(INK);
-});
-slides.push((t) => {
-  fill(SUN);
-  text('You showed up on', X, 260, 60, { font: BODY, weight: 700 });
-  text(plural(W.active_days, 'day'), X, 450, 190);
-  // One stroke per active day, as a real tally.
-  const groups = Math.ceil(W.active_days / 5);
-  const columns = groups <= 12 ? 4 : groups <= 30 ? 6 : 9;
-  const cell = WIDTH / columns, rows = Math.max(3, Math.ceil(groups / columns)), pitch = 840 / rows, size = Math.min(cell * 0.62, pitch * 0.7);
-  for (let g = 0; g < groups; g++) {
-    tally(X + (g % columns) * cell + size * 0.24, 560 + Math.floor(g / columns) * pitch, size, Math.min(5, W.active_days - g * 5), INK, '#c2410c', Math.max(0, Math.min(1, t * groups - g)));
-  }
-  const y = para(`Longest streak: ${plural(W.longest_streak_days, 'day')} in a row.`, X, 1500, 58);
-  if (W.busiest_day) {
-    const b = W.busiest_day;
-    para(`Busiest day: ${day(b.date)}, with ${b.tokens === null ? plural(b.commits, 'commit') : `${compact(b.tokens)} tokens`}.`, X, y + 16, 58);
-  }
-  sign(INK);
-});
-if (W.personality) slides.push((t) => {
-  fill('#1c1440');
-  text('Your coding type', X, 300, 60, { font: BODY, weight: 700, color: PAPER });
-  text(W.personality.title, X, 480, 150, { color: SUN });
-  const max = Math.max(...W.hours), step = WIDTH / 24;
-  W.hours.forEach((n, h) => {
-    const x = X + step * (h + 0.5);
-    stroke(x, 1300, x, 1299, 22, '#43367d');
-    if (n) stroke(x, 1300, x, 1300 - 640 * n / max, 22, n === max ? SUN : VIOLET, t);
-  });
-  for (const h of [0, 6, 12, 18]) text(`${String(h).padStart(2, '0')}:00`, X + step * h, 1385, 36, { font: BODY, weight: 700, color: VIOLET, quiet: true });
-  para(`${W.personality.reason}.`, X, 1530, 62, { color: PAPER });
-  sign(PAPER);
-});
-if (W.commits) slides.push((t) => {
-  fill(CORAL);
-  text('You shipped', X, 300, 60, { font: BODY, weight: 700 });
-  text(plural(W.commits, 'commit'), X, 490, 180);
-  para(`${compact(W.lines_added)} lines added, ${compact(W.lines_deleted)} removed.`, X, 610, 58);
-  if (W.languages.length) {
-    text('Lines added by language', X, 780, 50, { font: BODY, weight: 700 });
-    ranked(W.languages.slice(0, 5).map((l) => ({ name: l.name, amount: l.lines_added })), 910, t, { color: INK, track: '#e4634a', value: (r) => compact(r.amount) });
-  }
-  sign(INK);
-});
-if (W.projects.length) slides.push((t) => {
-  fill(PAPER);
-  text('Your top project', X, 300, 60, { font: BODY, weight: 700 });
-  text(W.projects[0].name, X, 480, 150);
-  ranked(W.projects.slice(0, 5).map((p) => ({ name: p.name, amount: p.tokens })), 720, t, { color: MINT, track: '#cfe3d8', value: (r) => `${compact(r.amount)} tokens` });
-  sign(INK);
-});
-// The card to share. It leaves out project names on purpose.
-slides.push((t) => {
-  fill(INK);
-  tally(X + 20, 170, 150, 5, PAPER, MINT, t, 21);
-  text(`My ${W.year} in code`, X + 240, 280, 90, { color: PAPER, max: WIDTH - 240 });
-  const big = W.tokens.total ? [compact(W.tokens.total), 'tokens'] : [number(W.commits || W.active_days), W.commits ? 'commits' : 'active days'];
-  text(big[0], X, 690, 310, { color: MINT });
-  text(big[1], X, 800, 90, { color: MINT });
-  const facts = [
-    W.models[0] && ['Top model', W.models[0].name],
-    W.languages[0] && ['Top language', W.languages[0].name],
-    ['Active days', number(W.active_days)],
-    ['Longest streak', plural(W.longest_streak_days, 'day')],
-    W.tokens.total && W.commits && ['Commits', number(W.commits)],
-    W.personality && ['Coding type', W.personality.title],
-  ].filter(Boolean);
-  facts.forEach(([label, value], i) => {
-    const x = X + (i % 2) * 470, y = 1000 + Math.floor(i / 2) * 230;
-    text(label, x, y, 42, { color: '#9dbdac', font: BODY, weight: 600, max: 430 });
-    text(value, x, y + 76, 66, { color: PAPER, max: 430 });
-  });
-  sign(PAPER);
-  text('github.com/2kviyan/devtally', X + WIDTH, 1812, 32, { color: '#9dbdac', font: BODY, weight: 600, align: 'right', max: 560, quiet: true });
-});
-
-const progress = document.getElementById('progress');
-progress.append(...slides.map(() => document.createElement('i')));
-const [back, save, next] = ['back', 'save', 'next'].map((id) => document.getElementById(id));
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let current = 0, frame = 0;
-function draw(t) { spoken = []; slides[current](t); }
-function show(i) {
-  current = Math.max(0, Math.min(slides.length - 1, i));
-  cancelAnimationFrame(frame);
-  [...progress.children].forEach((el, n) => el.classList.toggle('done', n <= current));
-  back.disabled = current === 0;
-  next.disabled = current === slides.length - 1;
-  draw(1);
-  document.getElementById('text').textContent = spoken.join('. ');
+// ---- Falling strokes, for good guesses.
+let bits = [];
+function burst(x, y, colors) {
   if (still) return;
-  const start = performance.now();
-  (function tick(now) {
-    const p = Math.max(0, Math.min(1, (now - start) / 1100));
-    draw(1 - (1 - p) ** 3);
-    if (p < 1) frame = requestAnimationFrame(tick);
-  })(start);
+  for (let i = 0; i < 90; i++) {
+    const a = Math.random() * Math.PI * 2, v = 400 + Math.random() * 1300;
+    bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 700, a, spin: (Math.random() - 0.5) * 14, color: colors[i % colors.length], life: 2 });
+  }
 }
+function drawBits(dt) {
+  bits = bits.filter((b) => (b.life -= dt) > 0 && b.y < 2000);
+  for (const b of bits) {
+    b.vy += 2400 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.spin * dt;
+    const dx = Math.cos(b.a) * 24, dy = Math.sin(b.a) * 24;
+    stroke(b.x - dx, b.y - dy, b.x + dx, b.y + dy, 13, b.color);
+  }
+}
+
+// ---- Cards. `ready: false` means the card waits for the viewer: a swipe or a guess.
+const pointer = { x: -999, y: -999 };
+const slides = [];
+
+const intro = {
+  ready: false, slash: 0, bg: () => INK, label: 'Open',
+  draw() {
+    fill(INK);
+    const wobble = (i) => (T === Infinity ? 0 : Math.sin(T * 2 + i) * 6);
+    for (let i = 0; i < 4; i++) mark(230 + wobble(i), 330, 620, i, PAPER, grow(i * 0.12, 0.6), 84);
+    if (this.ready || this.slash) mark(230, 330, 620, 4, MINT, this.ready ? Math.max(this.slash, ease((T - this.at) / 0.35)) : this.slash, 84);
+    else if (T > 1.2) mark(230, 330, 620, 4, MINT + '55', still ? 1 : ((T - 1.2) % 1.8) / 1.2 > 1 ? 1 : ((T - 1.2) % 1.8) / 1.2, 84);
+    text('Your year', X, 1240, 170, { color: PAPER });
+    text('in code', X, 1410, 170, { color: PAPER });
+    text(W.year, X, 1590, 170, { color: MINT });
+    if (this.ready) sign(PAPER);
+    else text('Swipe across the tally to open it', X, 1800, 50, { color: PAPER, font: BODY, weight: 700 });
+  },
+  open() { this.at = T; burst(540, 640, [MINT, PAPER, SUN]); later(() => slides[current] === intro && show(1), 1000); },
+};
+slides.push(intro);
+
+if (W.tokens.total) {
+  const KINDS = [
+    ['All', W.tokens.total, `${plural(W.tokens.responses, 'response')} from your agents this year.`],
+    ['Re-read', W.tokens.cache_read, `${W.tokens.cached_percent}% was context your agents had seen before and re-read from cache.`],
+    ['Read fresh', W.tokens.input + W.tokens.cache_write, 'Your prompts, files and command output, read for the first time.'],
+    ['AI wrote', W.tokens.output, (() => {
+      const novels = Math.round(W.tokens.output / 120000);
+      return novels >= 2 ? `Everything the AI wrote for you, enough to fill about ${number(novels)} novels.` : 'Everything the AI wrote for you.';
+    })()],
+  ];
+  const COLS = 25, ROWS = 16, COUNT = COLS * ROWS;
+  slides.push({
+    kind: 0, since: 0, from: 0, lively: true, bg: () => MINT,
+    draw() {
+      const [name, amount, note] = KINDS[this.kind];
+      const p = T === Infinity ? 1 : ease((T - this.since) / 0.9);
+      const shown = this.from + (amount - this.from) * p;
+      fill(MINT);
+      text(this.kind === 3 ? 'Your AI wrote' : this.kind ? name : 'You and your AI went through', X, 250, 60, { font: BODY, weight: 700 });
+      text(compact(shown), X, 530, 300, { quiet: true });
+      spoken.push(compact(amount));
+      text('tokens', X, 670, 130);
+      // A field of strokes, each an equal share of the year. They turn toward the pointer.
+      const lit = Math.max(1, Math.round(shown / W.tokens.total * COUNT)), time = T === Infinity ? 0 : T;
+      for (let i = 0; i < COUNT; i++) {
+        const x = X + 18 + (i % COLS) * 36, y = 770 + Math.floor(i / COLS) * 42;
+        const dx = pointer.x - x, dy = pointer.y - y, near = clamp(1 - Math.hypot(dx, dy) / 330);
+        const rest = -Math.PI / 2 + Math.sin(time * 0.9 + x * 0.006 + y * 0.004) * 0.45;
+        const turn = Math.atan2(Math.sin(Math.atan2(dy, dx) - rest), Math.cos(Math.atan2(dy, dx) - rest));
+        const a = rest + turn * near, r = (13 + near * 8) * ease((time || 9) * 1.6 - i / COUNT);
+        stroke(x - Math.cos(a) * r, y - Math.sin(a) * r, x + Math.cos(a) * r, y + Math.sin(a) * r, 8, i < lit ? INK : '#2fb56b');
+      }
+      text(`Each mark is ${compact(W.tokens.total / COUNT)} tokens`, X, 1495, 40, { font: BODY, weight: 700 });
+      para(note, X, 1590, 56);
+      sign(INK);
+    },
+    tray() {
+      return KINDS.map(([name], i) => chip(name, this.kind === i, () => { this.from = KINDS[this.kind][1]; this.kind = i; this.since = age(); }));
+    },
+  });
+}
+
+if (W.models.length) {
+  const choices = W.models.slice(0, 4).map((m) => m.name).sort();
+  const top = W.models[0].name;
+  slides.push({
+    ready: choices.length < 2, guess: null, bg: () => VIOLET, label: 'Show me',
+    options: choices,
+    draw() {
+      fill(VIOLET);
+      if (!this.ready) {
+        text('Take a guess', X, 300, 60, { font: BODY, weight: 700 });
+        text('Which model did', X, 450, 105);
+        text('you use most?', X, 580, 105);
+        sign(INK);
+        return;
+      }
+      text('Your top model', X, 300, 60, { font: BODY, weight: 700 });
+      text(top, X, 480, 150);
+      ranked(W.models.slice(0, 5).map((m) => ({ name: m.name, amount: m.tokens, percent: m.percent })), 720, { color: INK, track: '#a28bee', value: (r) => `${r.percent}%` });
+      if (this.guess) para(this.guess === top ? 'You guessed it.' : `You guessed ${this.guess}.`, X, 1660, 56);
+      sign(INK);
+    },
+    open(guess) { this.guess = guess ?? null; if (guess === top) { burst(540, 700, [INK, SUN, PAPER]); chime(); } },
+  });
+}
+
+if (W.active_days) {
+  const days = W.days, groups = Math.ceil(days.length / 5);
+  const columns = groups <= 12 ? 4 : groups <= 30 ? 6 : 9;
+  const cell = WIDTH / columns, pitch = 840 / Math.max(3, Math.ceil(groups / columns)), size = Math.min(cell * 0.62, pitch * 0.7);
+  const TOP = 540;
+  slides.push({
+    pick: null, bg: () => SUN,
+    draw() {
+      fill(SUN);
+      text('You showed up on', X, 250, 60, { font: BODY, weight: 700 });
+      text(plural(days.length, 'day'), X, 430, 180);
+      // One stroke per active day, in order.
+      days.forEach((_, i) => {
+        const g = Math.floor(i / 5), x = X + (g % columns) * cell + size * 0.24, y = TOP + Math.floor(g / columns) * pitch;
+        const chosen = i === this.pick;
+        const color = this.pick === null ? (i % 5 === 4 ? '#c2410c' : INK) : chosen ? '#c2410c' : '#b8962a';
+        mark(x, y, size, i % 5, color, clamp((T * 0.9 * days.length) / 1.6 - i, 0, 1), size * (chosen ? 0.2 : 0.13));
+      });
+      if (this.pick !== null) {
+        const d = days[this.pick];
+        const facts = [d.tokens && `${compact(d.tokens)} tokens`, d.commits && plural(d.commits, 'commit')].filter(Boolean);
+        text(day(d.date), X, 1530, 100);
+        para(facts.length ? facts.join(' and ') : 'Coding time tracked', X, 1630, 58);
+      } else {
+        const y = para(`Longest streak: ${plural(W.longest_streak_days, 'day')} in a row.`, X, 1490, 56);
+        const b = W.busiest_day;
+        if (b) para(`Busiest day: ${day(b.date)}, with ${b.tokens === null ? plural(b.commits, 'commit') : `${compact(b.tokens)} tokens`}.`, X, y + 12, 56);
+      }
+      sign(INK);
+    },
+    knob: {
+      label: 'Active day', box: [X - 20, TOP - 30, WIDTH + 40, 870], max: days.length - 1,
+      at(x, y) {
+        const col = clamp(Math.floor((x - X) / cell), 0, columns - 1), row = Math.max(0, Math.floor((y - TOP) / pitch));
+        return (row * columns + col) * 5 + clamp(Math.round((x - X - col * cell - size * 0.24) / (size * 0.3)), 0, 4);
+      },
+      get: (s) => s.pick ?? 0, set: (s, v) => { s.pick = v; }, say: (s) => day(days[s.pick ?? 0].date),
+    },
+    tray() {
+      const busiest = days.findIndex((d) => d.date === W.busiest_day?.date);
+      return [hint(this.pick === null ? 'Drag over the marks to see each day' : ''),
+        busiest >= 0 && this.pick !== busiest && chip('Busiest day', null, () => { this.pick = busiest; }),
+        this.pick !== null && chip('All days', null, () => { this.pick = null; })];
+    },
+  });
+}
+
+if (W.personality) {
+  const max = Math.max(...W.hours), peak = W.hours.indexOf(max), CX = 540, CY = 900;
+  const unit = W.tokens.total ? 'AI response' : 'commit';
+  slides.push({
+    ready: false, hour: 12, guess: null, bg() { return sky(this.hour); }, label: 'Show me',
+    draw() {
+      fill(sky(this.hour));
+      if (this.ready) {
+        text('Your coding type', X, 210, 60, { font: BODY, weight: 700, color: PAPER });
+        text(W.personality.title, X, 355, 130, { color: SUN });
+      } else {
+        text('Take a guess', X, 210, 60, { font: BODY, weight: 700, color: PAPER });
+        text('When are you busiest?', X, 340, 110, { color: PAPER });
+      }
+      W.hours.forEach((n, h) => {
+        const a = (h + 0.5) / 24 * Math.PI * 2 - Math.PI / 2, cos = Math.cos(a), sin = Math.sin(a), on = h === this.hour;
+        const r = 215 + (this.ready ? 205 * n / max * grow(h * 0.02, 0.8) : on ? 205 : 14);
+        stroke(CX + cos * 215, CY + sin * 215, CX + cos * r, CY + sin * r, 30, on ? SUN : PAPER + (this.ready ? 'b0' : '60'));
+      });
+      for (const h of [0, 6, 12, 18]) {
+        const a = h / 24 * Math.PI * 2 - Math.PI / 2;
+        text(h, CX + Math.cos(a) * 468, CY + Math.sin(a) * 468 + 15, 44, { font: BODY, weight: 800, color: PAPER, align: 'center', quiet: true });
+      }
+      text(clock(this.hour), CX, CY + 20, 120, { color: PAPER, align: 'center', max: 340, instant: true });
+      if (this.ready) {
+        text(plural(W.hours[this.hour], unit), CX, CY + 85, 38, { font: BODY, weight: 700, color: PAPER, align: 'center', max: 340, instant: true });
+        const y = para(`${W.personality.reason}.`, X, 1530, 56, { color: PAPER });
+        if (this.guess !== null) {
+          const gap = Math.abs(this.guess - peak), off = Math.min(gap, 24 - gap);
+          para(off ? `Your guess was ${plural(off, 'hour')} off the peak.` : 'You guessed the exact hour.', X, y + 10, 56, { color: PAPER });
+        }
+      } else para('Drag around the dial, then lock in your guess.', X, 1530, 56, { color: PAPER });
+      sign(PAPER);
+    },
+    open(guess) {
+      this.guess = guess ?? null; this.hour = peak;
+      const gap = Math.abs(guess - peak);
+      if (Math.min(gap, 24 - gap) <= 1) { burst(CX, CY, [SUN, PAPER, VIOLET]); chime(); }
+    },
+    knob: {
+      label: 'Hour of the day', box: [CX - 450, CY - 450, 900, 900], max: 23, wrap: true,
+      at: (x, y) => Math.floor(((Math.atan2(y - CY, x - CX) + Math.PI / 2) / (Math.PI * 2) * 24 + 24) % 24),
+      get: (s) => s.hour, set: (s, v) => { s.hour = v; },
+      say: (s) => clock(s.hour) + (s.ready ? `, ${plural(W.hours[s.hour], unit)}` : ''),
+    },
+    tray() { return this.ready ? [hint('Drag around the dial to see each hour')] : [chip('Lock in my guess', null, () => reveal(this.hour))]; },
+  });
+}
+
+if (W.commits) slides.push({
+  bg: () => CORAL,
+  draw() {
+    const t = grow(0.1, 1.4), net = Math.max(1, W.lines_added + W.lines_deleted);
+    fill(CORAL);
+    text('You shipped', X, 270, 60, { font: BODY, weight: 700 });
+    text(plural(W.commits, 'commit'), X, 450, 180);
+    // The year as one long diff bar.
+    stroke(X + 22, 545, X + WIDTH - 22, 545, 44, '#8f2413', t);
+    if (W.lines_added) stroke(X + 22, 545, X + 22 + (WIDTH - 44) * W.lines_added / net, 545, 44, INK, t);
+    text(`+${compact(W.lines_added * t)} lines`, X, 655, 60, { font: BODY, weight: 800, max: 430 });
+    text(`-${compact(W.lines_deleted * t)} lines`, X + WIDTH, 655, 60, { font: BODY, weight: 800, max: 430, align: 'right', color: '#7a1c0d' });
+    if (W.languages.length) {
+      text('Lines added by language', X, 795, 50, { font: BODY, weight: 700 });
+      ranked(W.languages.slice(0, 5).map((l) => ({ name: l.name, amount: l.lines_added })), 900, { pitch: 170, color: INK, track: '#e4634a', value: (r) => compact(r.amount) });
+    }
+    sign(INK);
+  },
+});
+
+if (W.projects.length) slides.push({
+  hidden: false, bg: () => PAPER,
+  draw() {
+    const name = (p, i) => (this.hidden ? `Project ${i + 1}` : p.name);
+    fill(PAPER);
+    text('Your top project', X, 300, 60, { font: BODY, weight: 700 });
+    text(name(W.projects[0], 0), X, 480, 150);
+    ranked(W.projects.slice(0, 5).map((p, i) => ({ name: name(p, i), amount: p.tokens })), 720, { color: MINT, track: '#cfe3d8', value: (r) => `${compact(r.amount)} tokens` });
+    sign(INK);
+  },
+  tray() { return [chip('Hide project names', this.hidden, () => { this.hidden = !this.hidden; })]; },
+});
+
+// The card to share. It leaves out project names on purpose.
+const LOOKS = [
+  { name: 'Ink', bg: INK, fg: PAPER, hi: MINT, dim: '#9dbdac' },
+  { name: 'Mint', bg: MINT, fg: INK, hi: INK, dim: '#14452c' },
+  { name: 'Night', bg: NIGHT, fg: PAPER, hi: SUN, dim: VIOLET },
+  { name: 'Sun', bg: SUN, fg: INK, hi: '#a32d08', dim: '#5c4a00' },
+  { name: 'Coral', bg: CORAL, fg: INK, hi: INK, dim: '#4a1a0e' },
+];
+slides.push({
+  look: 0, shiny: true, bg() { return LOOKS[this.look].bg; },
+  draw() {
+    const { bg, fg, hi, dim } = LOOKS[this.look];
+    fill(bg);
+    for (let i = 0; i < 5; i++) mark(X + 20, 170, 150, i, i === 4 ? hi : fg, clamp(T * 5 - i), 21);
+    text(`My ${W.year} in code`, X + 240, 280, 90, { color: fg, max: WIDTH - 240 });
+    const big = W.tokens.total ? [W.tokens.total, 'tokens'] : [W.commits || W.active_days, W.commits ? 'commits' : 'active days'];
+    text(compact(big[0] * grow(0.1)), X, 690, 310, { color: hi, quiet: true });
+    spoken.push(compact(big[0]));
+    text(big[1], X, 800, 90, { color: hi });
+    const facts = [
+      W.models[0] && ['Top model', W.models[0].name],
+      W.languages[0] && ['Top language', W.languages[0].name],
+      ['Active days', number(W.active_days)],
+      ['Longest streak', plural(W.longest_streak_days, 'day')],
+      W.tokens.total && W.commits && ['Commits', number(W.commits)],
+      W.personality && ['Coding type', W.personality.title],
+    ].filter(Boolean);
+    facts.forEach(([label, value], i) => {
+      const x = X + (i % 2) * 470, y = 1000 + Math.floor(i / 2) * 230;
+      text(label, x, y, 42, { color: dim, font: BODY, weight: 600, max: 430 });
+      text(value, x, y + 76, 66, { color: fg, max: 430 });
+    });
+    sign(fg);
+    text('github.com/2kviyan/devtally', X + WIDTH, 1812, 32, { color: dim, font: BODY, weight: 600, align: 'right', max: 560, quiet: true, instant: true });
+  },
+  tray() {
+    return [...LOOKS.map((l, i) => {
+      const b = chip('', this.look === i, () => { this.look = i; });
+      b.className = 'swatch'; b.style.background = l.bg; b.setAttribute('aria-label', `${l.name} card`);
+      return b;
+    }), chip('Replay', null, replay)];
+  },
+});
+
+// ---- Sound: a quiet synthesized loop. Off until asked for.
+const CHORDS = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 67]];
+let audio = null, out = null, beat = 0, nextBeat = 0;
+function note(midi, at, length, volume, type = 'triangle') {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(volume, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  o.connect(g).connect(out); o.start(at); o.stop(at + length);
+}
+function schedule() {
+  if (audio?.state !== 'running') return;
+  if (nextBeat < audio.currentTime) nextBeat = audio.currentTime + 0.05;
+  for (; nextBeat < audio.currentTime + 0.3; nextBeat += 0.28, beat++) {
+    const chord = CHORDS[Math.floor(beat / 8) % 4];
+    note(chord[[0, 2, 1, 3, 2, 1, 3, 2][beat % 8]] + 12, nextBeat, 0.5, 0.1);
+    if (beat % 4 === 0) note(chord[0] - 12, nextBeat, 0.9, 0.22, 'sine');
+  }
+}
+const chime = () => { if (audio?.state === 'running') [76, 79, 84, 88].forEach((m, i) => note(m, audio.currentTime + i * 0.08, 0.6, 0.14)); };
+const tick = () => { if (audio?.state === 'running') note(96, audio.currentTime, 0.05, 0.05); };
+async function toggleSound() {
+  if (!audio) {
+    audio = new AudioContext(); out = audio.createGain(); out.gain.value = 0.7; out.connect(audio.destination);
+    setInterval(schedule, 100);
+    await audio.resume();
+  } else await (audio.state === 'running' ? audio.suspend() : audio.resume());
+  icons();
+}
+
+// ---- The player.
+const SECONDS = 8;
+const [options, knob, tray, shine, card, back, save, next] = ['options', 'knob', 'tray', 'shine', 'card', 'back', 'save', 'next'].map($);
+$('progress').append(...slides.map(() => { const i = document.createElement('i'); i.append(document.createElement('b')); return i; }));
+let current = 0, born = 0, elapsed = 0, playing = !still, held = false, wipe = 1, frame = 0, last = 0, timer = 0;
+const before = document.createElement('canvas');
+before.width = 1080; before.height = 1920;
+/** Seconds since the current card appeared. */
+const age = () => Math.max(0, (performance.now() - born) / 1000);
+const waiting = () => slides[current].ready === false;
+const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, still ? 0 : ms); };
+
+const ICON = {
+  play: '<path d="M7 5l12 7-12 7z"/>', pause: '<path d="M8 5v14M16 5v14"/>',
+  on: '<path d="M4 10v4h4l5 4V6L8 10zM17 9a4 4 0 010 6M19.500 6.500a8 8 0 010 11"/>', off: '<path d="M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4"/>',
+};
+function icons() {
+  const loud = audio?.state === 'running';
+  for (const [id, icon, label] of [['play', playing ? 'pause' : 'play', playing ? 'Pause' : 'Play'], ['sound', loud ? 'on' : 'off', loud ? 'Turn sound off' : 'Turn sound on']]) {
+    $(id).innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg>`;
+    $(id).setAttribute('aria-label', label); $(id).title = label;
+  }
+}
+function chip(label, pressed, action) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (pressed !== null) b.setAttribute('aria-pressed', pressed);
+  b.onclick = () => {
+    const at = [...tray.children].indexOf(b), slide = current;
+    action(); touched();
+    if (slide === current) (tray.children[at] ?? tray.lastElementChild)?.focus();
+  };
+  return b;
+}
+function hint(value) { if (!value) return null; const s = document.createElement('span'); s.textContent = value; return s; }
+
+/** Draws the finished card once to collect its words for screen readers. */
+function draw(at) { T = at; order = 0; spoken = []; slides[current].draw(); }
+/** Rebuilds everything around the canvas for the current card. */
+function refresh() {
+  const s = slides[current];
+  document.body.style.setProperty('--glow', s.bg());
+  tray.replaceChildren(...(s.tray?.() ?? []).filter(Boolean));
+  options.hidden = !(s.options && waiting());
+  knob.hidden = !s.knob;
+  if (s.knob) {
+    const [x, y, w, h] = s.knob.box;
+    Object.assign(knob.style, { left: `${x / 10.8}%`, top: `${y / 19.2}%`, width: `${w / 10.8}%`, height: `${h / 19.2}%` });
+    knob.setAttribute('aria-label', s.knob.label);
+    knob.setAttribute('aria-valuemin', 0); knob.setAttribute('aria-valuemax', s.knob.max);
+    knob.setAttribute('aria-valuenow', s.knob.get(s)); knob.setAttribute('aria-valuetext', s.knob.say(s));
+  }
+  back.disabled = current === 0;
+  save.disabled = waiting();
+  next.textContent = waiting() ? s.label : 'Next';
+  next.disabled = current === slides.length - 1;
+  shine.style.opacity = 0;
+}
+function speak() { draw(Infinity); $('text').textContent = spoken.join('. '); }
+/** After the viewer changed something on the card: redraw, and give them time to look. */
+function touched() { elapsed = 0; refresh(); run(); }
+
+function show(i) {
+  i = clamp(i, 0, slides.length - 1);
+  clearTimeout(timer);
+  before.getContext('2d').drawImage(canvas, 0, 0);
+  wipe = still || i === current ? 1 : 0;
+  current = i; elapsed = 0; bits = [];
+  const s = slides[i];
+  if ('since' in s) { s.since = 0; s.from = 0; }
+  if (s.options && waiting()) options.replaceChildren(...s.options.map((name) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => reveal(name); return b; }));
+  refresh(); speak();
+  born = performance.now() + (wipe ? 0 : 380);
+  run();
+}
+/** Opens a card that was waiting for a swipe or a guess. */
+function reveal(guess) {
+  const s = slides[current];
+  if (!waiting()) return;
+  s.ready = true; elapsed = 0;
+  if (s !== intro) born = performance.now();
+  T = age();
+  s.open(guess);
+  refresh(); speak(); run();
+  if (!knob.hidden) knob.focus({ preventScroll: true }); else next.focus({ preventScroll: true });
+}
+function advance() { if (waiting()) reveal(); else if (current < slides.length - 1) show(current + 1); }
+function replay() { for (const s of slides) if (s.open) { s.ready = s.options?.length < 2; s.guess = null; } intro.slash = 0; for (const s of slides) if ('hour' in s) s.hour = 12; show(0); }
+
+function run() { if (!frame) { last = performance.now(); frame = requestAnimationFrame(step); } }
+function step(now) {
+  frame = 0;
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)), s = slides[current];
+  last = now;
+  draw(still ? Infinity : Math.max(0, (now - born) / 1000));
+  drawBits(dt);
+  if (wipe < 1) {
+    // The next card sweeps in behind five strokes, like a tally being drawn.
+    wipe = clamp((now - born + 380) / 600);
+    c.drawImage(before, 0, 0);
+    c.save(); c.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const h = 1920 * ease(wipe * 1.8 - i * 0.16), x = i * 216;
+      c.rect(x, i % 2 ? 0 : 1920 - h, 217, h);
+    }
+    c.clip(); draw(Math.max(0, (now - born) / 1000)); c.restore();
+  }
+  const running = playing && !held && !waiting();
+  if (running) elapsed += dt;
+  [...$('progress').children].forEach((el, n) => { el.firstChild.style.transform = `scaleX(${n < current ? 1 : n > current ? 0 : current === slides.length - 1 || !playing ? 1 : elapsed / SECONDS})`; });
+  if (running && elapsed >= SECONDS && current < slides.length - 1) return show(current + 1);
+  const busy = running && current < slides.length - 1;
+  if (!still && (busy || T < 4 || wipe < 1 || bits.length || s.lively || s === intro)) frame = requestAnimationFrame(step);
+}
+
+// Tap the sides, swipe, or press and hold to pause.
+const spot = (e) => { const r = card.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 1080, (e.clientY - r.top) / r.height * 1920]; };
+let down = null;
+canvas.onpointerdown = (e) => { if (e.button) return; const [x, y] = spot(e); down = { x, y, at: e.timeStamp }; held = true; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = (e) => {
+  if (!down || slides[current] !== intro || !waiting()) return;
+  intro.slash = clamp((spot(e)[0] - down.x) / 620); run();
+};
+canvas.onpointercancel = () => { down = null; held = false; intro.slash = 0; run(); };
+canvas.onpointerup = (e) => {
+  if (!down) return;
+  const [x] = spot(e), dx = x - down.x, quick = e.timeStamp - down.at < 300;
+  const first = slides[current] === intro && waiting();
+  const from = down.x;
+  down = null; held = false; run();
+  if (first) { if (intro.slash > 0.3 || (quick && Math.abs(dx) < 30)) reveal(); else intro.slash = 0; return; }
+  if (Math.abs(dx) > 160) return dx < 0 ? advance() : show(current - 1);
+  if (!quick || Math.abs(dx) > 30) return;
+  if (from < 360) show(current - 1); else advance();
+};
+
+// The draggable part of a card: days or hours. Arrow keys work too.
+function turn(value) {
+  const s = slides[current], k = s.knob;
+  if (value > k.max && k.at && !k.wrap) value = k.max;
+  if (value === k.get(s) && !(('pick' in s) && s.pick === null)) return;
+  k.set(s, value); tick(); touched();
+}
+knob.onpointerdown = (e) => { knob.setPointerCapture(e.pointerId); held = true; turn(slides[current].knob.at(...spot(e))); };
+knob.onpointermove = (e) => { if (held) turn(slides[current].knob.at(...spot(e))); };
+knob.onpointerup = knob.onpointercancel = () => { held = false; run(); };
+knob.onkeydown = (e) => {
+  const s = slides[current], k = s.knob, by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+  if (e.key === 'Enter' && waiting()) reveal(k.get(s));
+  else if (by) turn(k.wrap ? (k.get(s) + by + k.max + 1) % (k.max + 1) : clamp(k.get(s) + by, 0, k.max));
+  else return;
+  e.preventDefault(); e.stopPropagation();
+};
+
+addEventListener('pointermove', (e) => {
+  [pointer.x, pointer.y] = spot(e);
+  if (still || e.pointerType !== 'mouse') return;
+  const x = clamp(pointer.x / 1080), y = clamp(pointer.y / 1920), shiny = slides[current].shiny, most = shiny ? 14 : 5;
+  card.style.transform = down || held ? '' : `rotateY(${(x - 0.5) * most}deg) rotateX(${(0.5 - y) * most}deg)`;
+  shine.style.setProperty('--x', `${x * 100}%`); shine.style.setProperty('--y', `${y * 100}%`);
+  shine.style.opacity = shiny ? 0.55 : 0;
+});
+document.documentElement.addEventListener('pointerleave', () => { card.style.transform = ''; shine.style.opacity = 0; pointer.x = -999; });
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') advance();
+  else if (e.key === 'ArrowLeft') show(current - 1);
+  else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); $('play').click(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) audio?.suspend().then(icons); });
 back.onclick = () => show(current - 1);
-next.onclick = () => show(current + 1);
-canvas.onclick = (e) => { const r = canvas.getBoundingClientRect(); show(current + (e.clientX - r.left < r.width / 3 ? -1 : 1)); };
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') show(current + 1); if (e.key === 'ArrowLeft') show(current - 1); });
+next.onclick = advance;
+$('play').onclick = () => { playing = !playing; elapsed = 0; icons(); run(); };
+$('sound').onclick = toggleSound;
 save.onclick = () => {
-  cancelAnimationFrame(frame);
-  draw(1);
+  draw(Infinity);
   canvas.toBlob((blob) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -224,7 +631,10 @@ save.onclick = () => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
+  run();
 };
+$('play').hidden = still;
+icons();
 show(0);
 </script>
 </html>

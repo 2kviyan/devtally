@@ -132,6 +132,10 @@ describe('wrapped', () => {
       languages: [{ name: 'TypeScript', lines_added: 2 }],
       busiest_day: { date: '2026-03-11' }, personality: { title: 'Night Owl' }, tokens: { responses: 3 },
     });
+    expect(w.days).toMatchObject([
+      { date: '2026-03-10', commits: 0 }, { date: '2026-03-11', commits: 0 }, { date: '2026-03-12', tokens: 0, commits: 1 },
+    ]);
+    expect(w.days.reduce((n, d) => n + d.tokens, 0)).toBe(w.tokens.total);
     expect(w.agents.map((a) => a.name)).toEqual(['Claude Code', 'Codex']);
     expect(w.projects.map((p) => p.name)).toEqual(['my-app']);
     expect(renderWrapped(w)).toContain('Claude Opus 5.6');
