@@ -1,0 +1,55 @@
+{
+  "name": "devtally",
+  "version": "0.1.0",
+  "description": "Local-first coding activity tracker: a CLI and MCP server for Claude Code, Codex and other AI agents. No account, no cloud, no source-code collection.",
+  "type": "module",
+  "bin": {
+    "devtally": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "examples"
+  ],
+  "scripts": {
+    "compile": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc",
+    "pretest": "npm run compile",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "prepublishOnly": "npm run compile"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "claude-code",
+    "codex",
+    "time-tracking",
+    "productivity",
+    "cli",
+    "git",
+    "local-first",
+    "sqlite"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2kviyan/devtally.git"
+  },
+  "bugs": {
+    "url": "https://github.com/2kviyan/devtally/issues"
+  },
+  "homepage": "https://github.com/2kviyan/devtally#readme",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "commander": "^15.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

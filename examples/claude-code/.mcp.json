@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "devtally": {
+      "command": "npx",
+      "args": ["-y", "devtally", "mcp"]
+    }
+  }
+}
